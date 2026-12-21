@@ -1,0 +1,1622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alfa Green — EV Showroom ERP</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body class="auth-page" id="body">
+
+<!-- ══════════════════ AUTH SCREEN ══════════════════ -->
+<div class="auth-wrap" id="authScreen">
+  <div class="auth-left">
+    <div class="auth-left-brand">
+      <div class="auth-left-logo">
+        <div class="brand-icon">AG</div>
+        <div>
+          <div class="auth-left-logo-name">Alfa Green</div>
+          <span class="auth-kicker">EV Showroom ERP</span>
+        </div>
+      </div>
+      <span class="auth-eyebrow">● COMPLETE SYSTEM</span>
+      <h1>Digitize your <em>stock, inquiries &amp; sales</em> in one place.</h1>
+      <p>Replace paper registers with a simple, fast system built for how your showroom already works.</p>
+    </div>
+    <div class="auth-feature-list">
+      <div class="auth-feature-item"><span>①</span><div><strong>Vehicle stock</strong><p>Every chassis tracked from arrival to sale.</p></div></div>
+      <div class="auth-feature-item"><span>②</span><div><strong>Inquiries &amp; sales</strong><p>Classify leads and convert them into invoices.</p></div></div>
+      <div class="auth-feature-item"><span>③</span><div><strong>RC tracking</strong><p>Never lose track of a pending registration.</p></div></div>
+    </div>
+  </div>
+
+  <div class="auth-right">
+    <div class="auth-card">
+      <div class="auth-card-logo">
+        <div class="brand-icon">AG</div>
+        <div class="auth-card-logo-name">Alfa Green</div>
+      </div>
+      <h2>Welcome back</h2>
+      <p class="auth-sub">Sign in to open your ERP dashboard.</p>
+
+      <div class="auth-error" id="authError"></div>
+      <div class="auth-success" id="authSuccess"></div>
+
+      <form id="authForm">
+        <div class="field">
+          <label>Email</label>
+          <input type="email" id="authEmail" placeholder="admin@alfagreen.com" required autocomplete="username">
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" id="authPassword" placeholder="••••••••" required minlength="6" autocomplete="current-password">
+        </div>
+        <a href="#" class="auth-forgot" id="forgotPwLink" style="display:block;text-align:right;font-size:.8rem;color:var(--forest-500);font-weight:600;margin:-6px 0 14px;">Forgot password?</a>
+        <button type="submit" class="btn btn-green btn-full" id="authSubmit">Sign in</button>
+      </form>
+
+      <p class="auth-note">Phase 1 is single-admin. New accounts are created directly from the Supabase dashboard, not from this screen.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
+<div class="shell is-hidden" id="shell">
+
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="brand-icon">AG</div>
+      <div class="sidebar-logo-name">Alfa Green<span>EV Showroom ERP</span></div>
+    </div>
+    <div class="sidebar-user">
+      <div class="sidebar-user-name" id="sbUserName">—</div>
+      <span class="sidebar-user-role" id="sbUserRole">ADMIN</span>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-group-label">Overview</div>
+      <div class="nav-item active" data-panel="dashboard" data-permission="dashboard"><span class="ni" data-lucide="layout-dashboard"></span>Dashboard</div>
+
+      <div class="nav-group-label">Operations</div>
+      <div class="nav-item" data-panel="vehicles" data-permission="stock"><span class="ni" data-lucide="car"></span>Vehicle Stock</div>
+      <div class="nav-item" data-panel="transfers" data-permission="stock"><span class="ni" data-lucide="shuffle"></span>Stock Transfers</div>
+      <div class="nav-item" data-panel="inquiries" data-permission="customers"><span class="ni" data-lucide="users"></span>Inquiries</div>
+      <div class="nav-item" data-panel="sales" data-permission="sales"><span class="ni" data-lucide="receipt"></span>Sales</div>
+      <div class="nav-item" data-panel="payments" data-permission="sales"><span class="ni" data-lucide="credit-card"></span>Payments</div>
+      <div class="nav-item" data-panel="rc" data-permission="rc"><span class="ni" data-lucide="file-check-2"></span>RC Management</div>
+
+      <div class="nav-group-label">Purchasing</div>
+      <div class="nav-item" data-panel="suppliers" data-permission="purchasing"><span class="ni" data-lucide="truck"></span>Suppliers</div>
+      <div class="nav-item" data-panel="purchases" data-permission="purchasing"><span class="ni" data-lucide="package-plus"></span>Purchases</div>
+
+      <div class="nav-group-label">Service</div>
+      <div class="nav-item" data-panel="servicejobs" data-permission="service"><span class="ni" data-lucide="wrench"></span>Service Center</div>
+      <div class="nav-item" data-panel="spareparts" data-permission="service"><span class="ni" data-lucide="cog"></span>Spare Parts</div>
+
+      <div class="nav-group-label">Team &amp; Finance</div>
+      <div class="nav-item" data-panel="employees" data-permission="employees"><span class="ni" data-lucide="id-card"></span>Employees</div>
+      <div class="nav-item" data-panel="expenses" data-permission="expenses"><span class="ni" data-lucide="wallet"></span>Expenses</div>
+      <div class="nav-item" data-panel="accounting" data-permission="accounting"><span class="ni" data-lucide="calculator"></span>Accounting</div>
+
+      <div class="nav-group-label">Insights</div>
+      <div class="nav-item" data-panel="reports" data-permission="reports"><span class="ni" data-lucide="bar-chart-3"></span>Reports</div>
+      <div class="nav-item" data-panel="activitylog" data-permission="settings"><span class="ni" data-lucide="history"></span>Activity Log</div>
+
+      <div class="nav-group-label">Company Setup</div>
+      <div class="nav-item" data-panel="branches" data-permission="branches"><span class="ni" data-lucide="building-2"></span>Branches</div>
+      <div class="nav-item" data-panel="settings" data-permission="settings"><span class="ni" data-lucide="settings"></span>Settings</div>
+
+      <div class="nav-group-label">Account</div>
+      <div class="nav-item" data-panel="profile"><span class="ni" data-lucide="user"></span>Profile</div>
+    </nav>
+    <div class="sidebar-bottom">
+      <button class="theme-toggle" id="themeToggle" style="width:100%;justify-content:center;margin-bottom:8px;">
+        <span data-lucide="sun-moon"></span><span>Theme</span>
+      </button>
+      <button class="btn btn-outline btn-full btn-sm" id="logoutBtn">Log out</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="mobile-bar">
+      <div class="mobile-bar-brand">
+        <div class="brand-icon">AG</div>
+        <div>
+          <div class="mobile-bar-label">Alfa Green</div>
+          <span class="mobile-bar-caption">EV Showroom ERP</span>
+        </div>
+      </div>
+      <div class="mobile-bar-actions">
+        <div class="notif-wrap-mobile" style="position:relative;">
+          <button class="mobile-bar-menu mobile-bar-menu-secondary" id="notifBellMobile" style="position:relative;">
+            <span data-lucide="bell"></span>
+            <span class="notif-badge" id="notifBadgeMobile" style="display:none;">0</span>
+          </button>
+        </div>
+        <button class="mobile-bar-menu mobile-bar-menu-secondary" id="mobileThemeToggle"><span data-lucide="sun-moon"></span></button>
+        <button class="mobile-bar-menu" id="mobileMenuBtn">Menu</button>
+      </div>
+    </div>
+
+    <div class="dropdown-panel" id="notifDropdown">
+      <div class="notif-panel-header">
+        <div><strong>Notifications</strong></div>
+        <button class="btn btn-outline btn-sm" id="notifMarkAllRead">Mark all read</button>
+        <button class="notif-panel-close" id="notifPanelClose" aria-label="Close"><span data-lucide="x"></span></button>
+      </div>
+      <div id="notifList"></div>
+    </div>
+
+    <header class="topbar">
+      <div class="topbar-left">
+        <h2 id="topbarTitle">Dashboard</h2>
+        <p id="topbarSub">Overview of stock, sales &amp; inquiries</p>
+      </div>
+      <div class="topbar-right">
+        <select id="branchSwitcher" style="display:none;padding:8px 10px;border-radius:99px;border:1.5px solid var(--border-md);background:var(--bg-2);color:var(--text);font-size:.8rem;"></select>
+        <div class="global-search-wrap" style="position:relative;">
+          <input type="text" id="globalSearchInput" placeholder="Search customers, stock, invoices…" style="min-width:220px;">
+          <div class="dropdown-panel" id="globalSearchDropdown"></div>
+        </div>
+        <div class="notif-wrap" style="position:relative;">
+          <button class="mobile-bar-menu mobile-bar-menu-secondary" id="notifBell" style="position:relative;">
+            <span data-lucide="bell"></span>
+            <span class="notif-badge" id="notifBadge" style="display:none;">0</span>
+          </button>
+        </div>
+        <span class="top-chip" id="topDate"></span>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- ── DASHBOARD ── -->
+      <section class="panel active" id="panel-dashboard">
+        <div class="home-hero">
+          <span class="hero-eyebrow">● Live overview</span>
+          <h2>Good to see you back.</h2>
+          <p>Here's how today's stock, sales and inquiries are trending.</p>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card teal" data-icon="TDY"><div class="stat-val" id="kpiTodaySales">Rs. 0.00</div><div class="stat-lbl">Today's Sales</div></div>
+          <div class="stat-card" data-icon="MTH"><div class="stat-val" id="kpiMonthSales">0</div><div class="stat-lbl">Monthly Sales (Units)</div></div>
+          <div class="stat-card blue" data-icon="STK"><div class="stat-val" id="kpiAvailableStock">0</div><div class="stat-lbl">Available Stock</div></div>
+          <div class="stat-card amber" data-icon="RC"><div class="stat-val" id="kpiPendingRc">0</div><div class="stat-lbl">Pending RC</div></div>
+          <div class="stat-card red" data-icon="INQ"><div class="stat-val" id="kpiTodayInquiries">0</div><div class="stat-lbl">Today's Inquiries</div></div>
+        </div>
+        <div class="stats-grid" style="margin-top:-8px;" id="ownerInsights">
+          <div class="stat-card teal" data-icon="REV"><div class="stat-val" id="kpiMonthRevenue">Rs. 0.00</div><div class="stat-lbl">Monthly Revenue</div></div>
+          <div class="stat-card amber" data-icon="EXP"><div class="stat-val" id="kpiMonthExpenses">Rs. 0.00</div><div class="stat-lbl">Monthly Expenses</div></div>
+          <div class="stat-card" data-icon="NET"><div class="stat-val" id="kpiMonthProfit">Rs. 0.00</div><div class="stat-lbl">Monthly Profit</div></div>
+        </div>
+        <div class="charts-grid">
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-title"><span data-lucide="trending-up"></span>Sales — last 30 days</div>
+            <div class="chart-wrap"><canvas id="salesChart"></canvas></div>
+          </div>
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-title"><span data-lucide="pie-chart"></span>Stock by status</div>
+            <div class="chart-wrap"><canvas id="stockChart"></canvas></div>
+          </div>
+        </div>
+        <div class="charts-grid" style="margin-top:16px;">
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-title"><span data-lucide="trophy"></span>Top selling models</div>
+            <div id="dashTopModels"></div>
+          </div>
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-title"><span data-lucide="users"></span>Salesperson ranking</div>
+            <div id="dashSalespersonRanking"></div>
+          </div>
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-title"><span data-lucide="calendar-clock"></span>Upcoming follow-ups</div>
+            <div id="dashUpcomingFollowups"></div>
+          </div>
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-title"><span data-lucide="package-x"></span>Low stock</div>
+            <div id="dashLowStock"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px;">
+          <div class="card-title"><span data-lucide="activity"></span>Recent activity</div>
+          <div id="recentActivity"><div class="loading-row"><span class="spinner"></span>Loading…</div></div>
+        </div>
+      </section>
+
+      <!-- ── BRANCHES ── -->
+      <section class="panel" id="panel-branches">
+        <div class="sec-header">
+          <div><h2>Branches</h2><p>Your own showroom locations — not to be confused with Suppliers, who are outside companies you buy from.</p></div>
+          <button class="btn btn-green" id="btnNewBranch"><span data-lucide="plus"></span> New branch</button>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="branchSearch" placeholder="Search branch name or code…">
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Name</th><th>Code</th><th>Manager</th><th>Phone</th><th>Status</th><th></th></tr></thead>
+            <tbody id="branchesTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="branchesCards"></div>
+      </section>
+
+      <!-- ── VEHICLE STOCK ── -->
+      <section class="panel" id="panel-vehicles">
+        <div class="sec-header">
+          <div><h2>Vehicle Stock</h2><p>Every unit, from arrival to sale.</p></div>
+          <div class="button-row">
+            <button class="btn-export" id="btnExportVehicles"><span data-lucide="download"></span> Export CSV</button>
+            <button class="btn btn-outline" id="btnImportVehicles"><span data-lucide="upload"></span> Import Excel</button>
+            <button class="btn btn-green" id="btnNewVehicle"><span data-lucide="plus"></span> New vehicle</button>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="vehicleSearch" placeholder="Search model, chassis, color…">
+          <select id="vehicleStatusFilter">
+            <option value="">All statuses</option>
+            <option value="available">Available</option>
+            <option value="reserved">Reserved</option>
+            <option value="in_transit">In transit</option>
+            <option value="sold">Sold</option>
+            <option value="returned">Returned</option>
+          </select>
+          <select id="vehicleBranchFilter">
+            <option value="">All branches</option>
+          </select>
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Model</th><th>Chassis No.</th><th>Color</th><th>Price</th><th>Branch</th><th>Status</th><th></th></tr></thead>
+            <tbody id="vehiclesTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="vehiclesCards"></div>
+      </section>
+
+      <!-- ── STOCK TRANSFERS ── -->
+      <section class="panel" id="panel-transfers">
+        <div class="sec-header">
+          <div><h2>Stock Transfers</h2><p>Inter-branch vehicle transfers — request, approve, receive.</p></div>
+        </div>
+        <div class="tab-bar" id="transferTabs">
+          <div class="tab-item active" data-tab="open">Open</div>
+          <div class="tab-item" data-tab="received">Received</div>
+          <div class="tab-item" data-tab="rejected">Rejected</div>
+          <div class="tab-item" data-tab="all">All</div>
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Vehicle</th><th>Route</th><th>Requested</th><th>Status</th><th></th></tr></thead>
+            <tbody id="transfersTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="transfersCards"></div>
+      </section>
+
+      <!-- ── INQUIRIES ── -->
+      <section class="panel" id="panel-inquiries">
+        <div class="sec-header">
+          <div><h2>Customer Inquiries</h2><p>Leads, classification and follow-ups.</p></div>
+          <div class="button-row">
+            <button class="btn btn-green" id="btnNewInquiry"><span data-lucide="plus"></span> New inquiry</button>
+          </div>
+        </div>
+        <div class="tab-bar" id="inquirySubtabs">
+          <div class="tab-item active" data-subtab="board">Board</div>
+          <div class="tab-item" data-subtab="followups">Follow-ups</div>
+        </div>
+
+        <div class="inquiry-subview" id="inquirySubview-board">
+          <div class="filter-bar">
+            <input type="text" id="inquirySearch" placeholder="Search customer, phone, model…">
+            <select id="inquiryStatusFilter">
+              <option value="open" selected>Open only</option>
+              <option value="">All statuses</option>
+              <option value="converted">Converted</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+          <div class="kanban-board" id="inquiryBoard"></div>
+        </div>
+
+        <div class="inquiry-subview" id="inquirySubview-followups" style="display:none;">
+          <div class="tab-bar" id="followupTabs">
+            <div class="tab-item active" data-tab="today">Today</div>
+            <div class="tab-item" data-tab="tomorrow">Tomorrow</div>
+            <div class="tab-item" data-tab="overdue">Overdue</div>
+            <div class="tab-item" data-tab="completed">Completed</div>
+          </div>
+          <div id="followupList"></div>
+        </div>
+      </section>
+
+      <!-- ── SALES ── -->
+      <section class="panel" id="panel-sales">
+        <div class="sec-header">
+          <div><h2>Sales</h2><p>Invoices generated from available stock.</p></div>
+          <div class="button-row">
+            <button class="btn-export" id="btnExportSales"><span data-lucide="download"></span> Export CSV</button>
+            <button class="btn btn-green" id="btnNewSale"><span data-lucide="plus"></span> New sale</button>
+          </div>
+        </div>
+        <div class="filter-bar"><input type="text" id="saleSearch" placeholder="Search invoice, customer, chassis…"></div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Invoice</th><th>Customer</th><th>Vehicle</th><th>Amount</th><th>Payment</th><th>Date</th><th></th></tr></thead>
+            <tbody id="salesTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="salesCards"></div>
+      </section>
+
+      <!-- ── RC MANAGEMENT ── -->
+      <section class="panel" id="panel-rc">
+        <div class="sec-header">
+          <div><h2>RC Management</h2><p>Registration certificate / bluebook tracking.</p></div>
+        </div>
+        <div class="tab-bar" id="rcTabs">
+          <div class="tab-item active" data-tab="pending">Pending</div>
+          <div class="tab-item" data-tab="completed">Completed</div>
+          <div class="tab-item" data-tab="all">All</div>
+        </div>
+        <div class="filter-bar"><input type="text" id="rcSearch" placeholder="Search invoice, customer, chassis…"></div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Invoice</th><th>Customer</th><th>Vehicle</th><th>Reg. Number</th><th>Pass status</th><th>RC status</th><th>Completed on</th><th></th></tr></thead>
+            <tbody id="rcTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="rcCards"></div>
+      </section>
+
+      <!-- ── REPORTS ── -->
+      <section class="panel" id="panel-reports">
+        <div class="sec-header">
+          <div><h2>Reports</h2><p>Daily, monthly and summary reports.</p></div>
+          <button class="btn btn-outline" id="btnPrintReport"><span data-lucide="printer"></span> Print / Save as PDF</button>
+        </div>
+        <div class="tab-bar" id="reportTabs">
+          <div class="tab-item active" data-tab="daily">Daily sales</div>
+          <div class="tab-item" data-tab="monthly">Monthly sales</div>
+          <div class="tab-item" data-tab="stock">Stock summary</div>
+          <div class="tab-item" data-tab="inquiry">Inquiry summary</div>
+          <div class="tab-item" data-tab="analytics">Analytics</div>
+          <div class="tab-item" data-tab="employee">Employee performance</div>
+          <div class="tab-item" data-tab="service">Service</div>
+          <div class="tab-item" data-tab="branches">Branch comparison</div>
+        </div>
+
+        <div class="report-view" id="report-daily">
+          <div class="card">
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Date</th><th>Units sold</th><th>Revenue</th></tr></thead>
+              <tbody id="dailySalesTbody"></tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="report-view" id="report-monthly" style="display:none;">
+          <div class="card"><div class="chart-wrap"><canvas id="monthlyChart"></canvas></div></div>
+          <div class="card">
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Month</th><th>Units sold</th></tr></thead>
+              <tbody id="monthlySalesTbody"></tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="report-view" id="report-stock" style="display:none;">
+          <div class="card">
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Status</th><th>Units</th></tr></thead>
+              <tbody id="stockSummaryTbody"></tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="report-view" id="report-inquiry" style="display:none;">
+          <div class="card">
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Classification</th><th>Status</th><th>Count</th></tr></thead>
+              <tbody id="inquirySummaryTbody"></tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="report-view" id="report-analytics" style="display:none;">
+          <div class="card">
+            <div class="card-title">Top models by units sold</div>
+            <div class="chart-wrap"><canvas id="topModelsChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Salesperson ranking</div>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Rank</th><th>Salesperson</th><th>Units sold</th></tr></thead>
+              <tbody id="salespersonRankingTbody"></tbody>
+            </table></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Inquiry → Sale conversion funnel</div>
+            <div id="conversionFunnel"></div>
+          </div>
+          <div class="card" id="profitTrendWrap">
+            <div class="card-title">Revenue, expenses &amp; profit — last 6 months</div>
+            <div class="chart-wrap"><canvas id="profitTrendChart"></canvas></div>
+          </div>
+          <div class="charts-grid">
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-title">Payment status</div>
+              <div class="chart-wrap"><canvas id="paymentStatusChart"></canvas></div>
+            </div>
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-title">Customer source</div>
+              <div class="chart-wrap"><canvas id="customerSourceChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="report-view" id="report-employee" style="display:none;">
+          <div class="card">
+            <div class="card-title">Sales by salesperson</div>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Salesperson</th><th>Units sold</th><th>Revenue</th></tr></thead>
+              <tbody id="employeeSalesTbody"></tbody>
+            </table></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Completed jobs by technician</div>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Technician</th><th>Jobs completed</th><th>Revenue</th></tr></thead>
+              <tbody id="employeeServiceTbody"></tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="report-view" id="report-service" style="display:none;">
+          <div class="card"><div id="serviceSummaryCards"></div></div>
+          <div class="card">
+            <div class="card-title">Jobs by status</div>
+            <div class="tbl-wrap"><table>
+              <thead><tr><th>Status</th><th>Count</th></tr></thead>
+              <tbody id="serviceStatusTbody"></tbody>
+            </table></div>
+          </div>
+        </div>
+
+        <div class="report-view" id="report-branches" style="display:none;">
+          <div class="sec-header" style="padding:0 0 12px;margin:0;">
+            <div><p class="text-muted">Compares every active branch, regardless of the topbar branch filter.</p></div>
+            <div class="button-row">
+              <button class="btn-export" id="btnExportBranchCsv"><span data-lucide="download"></span> CSV</button>
+              <button class="btn-export" id="btnExportBranchExcel"><span data-lucide="file-spreadsheet"></span> Excel</button>
+            </div>
+          </div>
+          <div class="tbl-wrap desktop-table">
+            <table>
+              <thead><tr><th>Branch</th><th>Units sold</th><th>Revenue</th><th>Available stock</th><th>Expenses</th><th>Service jobs</th></tr></thead>
+              <tbody id="branchComparisonTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── PROFILE ── -->
+      <section class="panel" id="panel-profile">
+        <div class="sec-header"><div><h2>Profile</h2><p>Your account details.</p></div></div>
+        <div class="card">
+          <div class="profile-list">
+            <div><b>Name</b><span id="pfName">—</span></div>
+            <div><b>Email</b><span id="pfEmail">—</span></div>
+            <div><b>User ID</b><span id="pfId">—</span></div>
+            <div><b>Role</b><span id="pfRole">—</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── EMPLOYEES ── -->
+      <section class="panel" id="panel-employees">
+        <div class="sec-header">
+          <div><h2>Employees</h2><p>Team records, roles and access.</p></div>
+          <div class="button-row">
+            <button class="btn-export" id="btnExportEmployees"><span data-lucide="download"></span> Export CSV</button>
+            <button class="btn btn-green" id="btnNewEmployee"><span data-lucide="plus"></span> New employee</button>
+          </div>
+        </div>
+        <div class="tab-bar" id="employeeTabs">
+          <div class="tab-item active" data-subtab="list">Employees</div>
+          <div class="tab-item" data-subtab="team">Team Access</div>
+          <div class="tab-item" data-subtab="permissions">Roles &amp; Permissions</div>
+        </div>
+
+        <div class="employee-subview" id="employeeSubview-list">
+          <div class="filter-bar">
+            <input type="text" id="employeeSearch" placeholder="Search name, code, department…">
+            <select id="employeeStatusFilter">
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="resigned">Resigned</option>
+            </select>
+          </div>
+          <div class="tbl-wrap desktop-table">
+            <table>
+              <thead><tr><th>Employee</th><th>Department</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr></thead>
+              <tbody id="employeesTbody"></tbody>
+            </table>
+          </div>
+          <div class="mobile-record-grid" id="employeesCards"></div>
+        </div>
+
+        <div class="employee-subview" id="employeeSubview-team" style="display:none;">
+          <div class="sec-header"><div><p>People with a login to this ERP, and the role each one has.</p></div>
+            <button class="btn btn-green btn-sm" id="btnInviteTeamMember"><span data-lucide="user-plus"></span> Invite team member</button>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Person</th><th>Role</th><th>Branch access</th><th>Login</th><th>Status</th><th></th></tr></thead>
+              <tbody id="teamTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="employee-subview" id="employeeSubview-permissions" style="display:none;">
+          <p class="text-muted" style="margin-bottom:14px;">Control which pages each role can see.</p>
+          <div id="permissionMatrixWrap"></div>
+        </div>
+      </section>
+
+      <!-- ── EXPENSES ── -->
+      <section class="panel" id="panel-expenses">
+        <div class="sec-header">
+          <div><h2>Expenses</h2><p>Daily and monthly operating costs.</p></div>
+          <div class="button-row">
+            <button class="btn-export" id="btnExportExpenses"><span data-lucide="download"></span> Export CSV</button>
+            <button class="btn btn-green" id="btnNewExpense"><span data-lucide="plus"></span> New expense</button>
+          </div>
+        </div>
+        <div class="stats-grid" style="grid-template-columns:repeat(2,1fr);margin-bottom:16px;">
+          <div class="stat-card red" data-icon="TDY"><div class="stat-val" id="expenseTodayTotal">Rs. 0.00</div><div class="stat-lbl">Today's Expense</div></div>
+          <div class="stat-card amber" data-icon="MTH"><div class="stat-val" id="expenseMonthTotal">Rs. 0.00</div><div class="stat-lbl">Monthly Expense</div></div>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="expenseSearch" placeholder="Search description, category…">
+          <select id="expenseCategoryFilter"><option value="">All categories</option></select>
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th></th></tr></thead>
+            <tbody id="expensesTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="expensesCards"></div>
+      </section>
+
+      <!-- ── SUPPLIERS ── -->
+      <section class="panel" id="panel-suppliers">
+        <div class="sec-header">
+          <div><h2>Suppliers</h2><p>Outside vendors you buy vehicles and parts from — not your own branches.</p></div>
+          <button class="btn btn-green" id="btnNewSupplier"><span data-lucide="plus"></span> New supplier</button>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="supplierSearch" placeholder="Search company, contact, phone…">
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Company</th><th>Contact person</th><th>Phone</th><th>Email</th><th>Status</th><th></th></tr></thead>
+            <tbody id="suppliersTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="suppliersCards"></div>
+      </section>
+
+      <!-- ── PURCHASES ── -->
+      <section class="panel" id="panel-purchases">
+        <div class="sec-header">
+          <div><h2>Purchase Management</h2><p>Purchase orders, approvals and stock intake.</p></div>
+          <button class="btn btn-green" id="btnNewPurchase"><span data-lucide="plus"></span> New purchase order</button>
+        </div>
+        <div class="tab-bar" id="purchaseTabs">
+          <div class="tab-item active" data-tab="all">All</div>
+          <div class="tab-item" data-tab="pending">Pending</div>
+          <div class="tab-item" data-tab="approved">Approved</div>
+          <div class="tab-item" data-tab="rejected">Rejected</div>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="purchaseSearch" placeholder="Search PO number, supplier…">
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>PO number</th><th>Supplier</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead>
+            <tbody id="purchasesTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="purchasesCards"></div>
+      </section>
+
+      <!-- ── SERVICE CENTER ── -->
+      <section class="panel" id="panel-servicejobs">
+        <div class="sec-header">
+          <div><h2>Service Center</h2><p>Job cards, technicians, parts used and warranty tracking.</p></div>
+          <button class="btn btn-green" id="btnNewServiceJob"><span data-lucide="plus"></span> New job card</button>
+        </div>
+        <div class="tab-bar" id="serviceJobTabs">
+          <div class="tab-item active" data-tab="active">Active</div>
+          <div class="tab-item" data-tab="completed">Completed</div>
+          <div class="tab-item" data-tab="all">All</div>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="serviceJobSearch" placeholder="Search job number, vehicle, customer…">
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Job</th><th>Vehicle</th><th>Customer</th><th>Total</th><th>Status</th><th></th></tr></thead>
+            <tbody id="serviceJobsTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="serviceJobsCards"></div>
+      </section>
+
+      <!-- ── SPARE PARTS ── -->
+      <section class="panel" id="panel-spareparts">
+        <div class="sec-header">
+          <div><h2>Spare Parts</h2><p>Its own inventory — separate stock and pricing from vehicles.</p></div>
+          <button class="btn btn-green" id="btnNewSparePart"><span data-lucide="plus"></span> New part</button>
+        </div>
+        <div class="filter-bar">
+          <input type="text" id="sparePartSearch" placeholder="Search part name, number, barcode…">
+          <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text-muted);">
+            <input type="checkbox" id="sparePartLowStockFilter"> Low stock only
+          </label>
+        </div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Part</th><th>Category</th><th>Supplier</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+            <tbody id="sparePartsTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="sparePartsCards"></div>
+      </section>
+
+      <!-- ── ACCOUNTING ── -->
+      <section class="panel" id="panel-accounting">
+        <div class="sec-header">
+          <div><h2>Accounting</h2><p>Journal, ledger, cash/bank books, profit &amp; loss, balance sheet.</p></div>
+          <button class="btn btn-green" id="btnNewJournalEntry"><span data-lucide="plus"></span> New journal entry</button>
+        </div>
+        <div class="tab-bar" id="accountingTabs">
+          <div class="tab-item active" data-tab="overview">Overview</div>
+          <div class="tab-item" data-tab="journal">Journal</div>
+          <div class="tab-item" data-tab="ledger">Ledger</div>
+          <div class="tab-item" data-tab="cashbank">Cash &amp; Bank</div>
+          <div class="tab-item" data-tab="pl">P&amp;L</div>
+          <div class="tab-item" data-tab="bs">Balance Sheet</div>
+          <div class="tab-item" data-tab="closings">Closings</div>
+        </div>
+
+        <div class="accounting-view" id="acct-overview">
+          <div class="card"><div id="acctOverviewCards"></div></div>
+        </div>
+
+        <div class="accounting-view" id="acct-journal" style="display:none;">
+          <div class="tbl-wrap desktop-table">
+            <table>
+              <thead><tr><th>Date</th><th>Entry</th><th>Source</th><th>Amount</th><th></th></tr></thead>
+              <tbody id="journalTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="accounting-view" id="acct-ledger" style="display:none;">
+          <div class="filter-bar"><select id="ledgerAccountSelect"></select></div>
+          <div class="tbl-wrap desktop-table">
+            <table>
+              <thead><tr><th>Date</th><th>Entry</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+              <tbody id="ledgerTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="accounting-view" id="acct-cashbank" style="display:none;">
+          <div class="card">
+            <div class="card-title">Cash Book</div>
+            <div class="tbl-wrap desktop-table">
+              <table>
+                <thead><tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+                <tbody id="cashBookTbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">Bank Book</div>
+            <div class="tbl-wrap desktop-table">
+              <table>
+                <thead><tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+                <tbody id="bankBookTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="accounting-view" id="acct-pl" style="display:none;">
+          <div class="filter-bar">
+            <label>From <input type="date" id="plStart"></label>
+            <label>To <input type="date" id="plEnd"></label>
+          </div>
+          <div class="card"><div id="plBody"></div></div>
+        </div>
+
+        <div class="accounting-view" id="acct-bs" style="display:none;">
+          <div class="filter-bar"><label>As of <input type="date" id="bsAsOf"></label></div>
+          <div class="card"><div id="bsBody"></div></div>
+        </div>
+
+        <div class="accounting-view" id="acct-closings" style="display:none;">
+          <div class="card">
+            <div class="card-title">Close a period</div>
+            <div class="field-row" style="align-items:flex-end;">
+              <div class="field"><label>Type</label><select id="closePeriodType"><option value="daily">Daily</option><option value="monthly">Monthly</option></select></div>
+              <div class="field"><label>Date</label><input type="date" id="closePeriodDate"></div>
+              <button type="button" class="btn btn-green" id="btnCloseperiod">Close period</button>
+            </div>
+            <p class="field-hint">Closing a period blocks new journal entries dated inside it — this includes the automatic entries from sales, payments, expenses, purchases and service jobs, so make sure everything for that period is already recorded.</p>
+          </div>
+          <div class="tbl-wrap desktop-table">
+            <table>
+              <thead><tr><th>Period</th><th>Income</th><th>Expense</th><th>Net profit</th><th>Cash / Bank</th></tr></thead>
+              <tbody id="closingsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── PAYMENTS ── -->
+      <section class="panel" id="panel-payments">
+        <div class="sec-header"><div><h2>Payments</h2><p>Track advance, remaining and paid balances.</p></div></div>
+        <div class="tab-bar" id="paymentTabs">
+          <div class="tab-item active" data-tab="all">All</div>
+          <div class="tab-item" data-tab="remaining">Remaining</div>
+          <div class="tab-item" data-tab="advance">Advance</div>
+          <div class="tab-item" data-tab="paid">Paid</div>
+        </div>
+        <div class="filter-bar"><input type="text" id="paymentSearch" placeholder="Search invoice, customer…"></div>
+        <div class="tbl-wrap desktop-table">
+          <table>
+            <thead><tr><th>Invoice</th><th>Customer</th><th>Total</th><th>Paid</th><th>Remaining</th><th>Status</th><th></th></tr></thead>
+            <tbody id="paymentsTbody"></tbody>
+          </table>
+        </div>
+        <div class="mobile-record-grid" id="paymentsCards"></div>
+      </section>
+
+      <!-- ── ACTIVITY LOG ── -->
+      <section class="panel" id="panel-activitylog">
+        <div class="sec-header"><div><h2>Activity Log</h2><p>A record of who did what, and when.</p></div></div>
+        <div class="filter-bar">
+          <input type="text" id="activityLogSearch" placeholder="Search activity, user…">
+          <select id="activityLogEntityFilter"><option value="">All types</option></select>
+        </div>
+        <div class="card"><div id="activityLogList"></div></div>
+      </section>
+
+      <!-- ── SETTINGS ── -->
+      <section class="panel" id="panel-settings">
+        <div class="sec-header"><div><h2>Settings</h2><p>Company information and preferences.</p></div></div>
+        <div class="card">
+          <form id="settingsForm">
+            <div class="field-row">
+              <div class="field"><label>Company name</label><input type="text" id="settingCompanyName"></div>
+              <div class="field"><label>Logo URL</label><input type="text" id="settingLogoUrl" placeholder="https://…"></div>
+            </div>
+            <div class="field"><label>Address</label><input type="text" id="settingCompanyAddress"></div>
+            <div class="field-row">
+              <div class="field"><label>Phone</label><input type="text" id="settingCompanyPhone"></div>
+              <div class="field"><label>Email</label><input type="email" id="settingCompanyEmail"></div>
+            </div>
+            <div class="field-row-3">
+              <div class="field"><label>Currency symbol</label><input type="text" id="settingCurrencySymbol"></div>
+              <div class="field"><label>Tax %</label><input type="number" id="settingTaxPercent" min="0" step="0.01"></div>
+              <div class="field"><label>Invoice prefix</label><input type="text" id="settingInvoicePrefix"></div>
+            </div>
+            <div class="field"><label>Low stock alert threshold</label><input type="number" id="settingLowStockThreshold" min="0" step="1"><p class="text-muted" style="margin-top:4px;">Notify when a model's available units drop to this number or below.</p></div>
+            <button type="submit" class="btn btn-green" id="settingsSaveBtn">Save settings</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span data-lucide="database-backup"></span>Backup</div>
+          <p class="text-muted" style="margin-bottom:14px;">Download a full JSON snapshot of vehicles, customers, sales, employees, suppliers, purchases and every other core table — for your own archive, not a substitute for Supabase's own backups.</p>
+          <div class="button-row">
+            <button type="button" class="btn btn-outline" id="btnExportBackup"><span data-lucide="download"></span> Export full backup</button>
+            <button type="button" class="btn btn-outline" id="btnRestoreBackup"><span data-lucide="upload"></span> Import backup</button>
+            <input type="file" id="restoreBackupFile" accept="application/json" style="display:none;">
+          </div>
+          <p class="field-hint">Import only restores master data (branches, suppliers, customers, vehicles, employees, expense categories, documents, settings) — never sales, payments, expenses, purchases or accounting entries, since re-inserting those would create duplicate journal postings and stock movements rather than actually restoring anything.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span data-lucide="bell-ring"></span>Notification Rules</div>
+          <p class="text-muted" style="margin-bottom:14px;">Turn individual reminder types on or off in the Notification Center.</p>
+          <form id="notificationRulesForm">
+            <div class="field" style="flex-direction:row;align-items:center;gap:8px;"><input type="checkbox" id="notifyLowStock" style="width:auto;" checked> <label style="margin:0;">Low stock — vehicles</label></div>
+            <div class="field" style="flex-direction:row;align-items:center;gap:8px;"><input type="checkbox" id="notifyLowStockParts" style="width:auto;" checked> <label style="margin:0;">Low stock — spare parts</label></div>
+            <div class="field" style="flex-direction:row;align-items:center;gap:8px;"><input type="checkbox" id="notifyRcPending" style="width:auto;" checked> <label style="margin:0;">RC pending too long</label></div>
+            <div class="field" style="flex-direction:row;align-items:center;gap:8px;"><input type="checkbox" id="notifyFollowUp" style="width:auto;" checked> <label style="margin:0;">Follow-ups due</label></div>
+            <div class="field" style="flex-direction:row;align-items:center;gap:8px;"><input type="checkbox" id="notifyEmployeeBirthday" style="width:auto;" checked> <label style="margin:0;">Employee birthdays</label></div>
+            <button type="submit" class="btn btn-green" id="notificationRulesSaveBtn" style="margin-top:10px;">Save rules</button>
+          </form>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <nav class="mobile-dock">
+    <button class="mobile-nav-item active" data-panel="dashboard"><span data-lucide="layout-dashboard"></span><span>Home</span></button>
+    <button class="mobile-nav-item" data-panel="vehicles"><span data-lucide="car"></span><span>Stock</span></button>
+    <button class="mobile-nav-item" data-panel="inquiries"><span data-lucide="users"></span><span>Leads</span></button>
+    <button class="mobile-nav-item" data-panel="sales"><span data-lucide="receipt"></span><span>Sales</span></button>
+    <button class="mobile-nav-item" data-panel="rc"><span data-lucide="file-check-2"></span><span>RC</span></button>
+  </nav>
+</div>
+
+<!-- ══════════════════ MODALS ══════════════════ -->
+
+<!-- Vehicle -->
+<div class="modal-overlay" id="modal-vehicle">
+  <div class="modal-box">
+    <div class="modal-title" id="vehicleModalTitle">New vehicle</div>
+    <form id="vehicleForm">
+      <input type="hidden" id="vehicleId">
+      <div class="field-row">
+        <div class="field"><label>Chassis number *</label><input type="text" id="vehicleChassis" required></div>
+        <div class="field"><label>Motor/engine number</label><input type="text" id="vehicleMotorNumber" placeholder="For registration &amp; search"></div>
+        <div class="field"><label>Registration number</label><input type="text" id="vehicleRegNumber" placeholder="e.g. Ko 01 Pa 1234"></div>
+        <div class="field"><label>Model *</label><input type="text" id="vehicleModel" required></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Variant</label><input type="text" id="vehicleVariant"></div>
+        <div class="field"><label>Color</label><input type="text" id="vehicleColor"></div>
+      </div>
+      <div class="field-row-3">
+        <div class="field"><label>Battery capacity</label><input type="text" id="vehicleBattery" placeholder="e.g. 3.2 kWh"></div>
+        <div class="field"><label>Motor power</label><input type="text" id="vehicleMotor" placeholder="e.g. 1500W"></div>
+        <div class="field"><label>Year</label><input type="number" id="vehicleYear" min="2000" max="2100"></div>
+      </div>
+      <div class="field-row">
+        <div class="field" id="fieldPurchasePrice"><label>Purchase price</label><input type="number" id="vehiclePurchasePrice" min="0" step="0.01"></div>
+        <div class="field"><label>Selling price</label><input type="number" id="vehicleSellingPrice" min="0" step="0.01"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Current branch</label><select id="vehicleBranch"></select></div>
+        <div class="field"><label>Status</label>
+          <select id="vehicleStatus">
+            <option value="available">Available</option>
+            <option value="reserved">Reserved</option>
+            <option value="sold">Sold</option>
+            <option value="returned">Returned</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>Notes</label><textarea id="vehicleNotes"></textarea></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-vehicle')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="vehicleSaveBtn">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- RC Detail (registration certificate / bluebook tracking) -->
+<div class="modal-overlay" id="modal-rc-detail">
+  <div class="modal-box" style="width:min(680px,100%);">
+    <div class="modal-title" id="rcDetailTitle">RC Details</div>
+    <div id="rcDetailBody"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-rc-detail')">Cancel</button>
+      <button type="button" class="btn btn-green" id="rcDetailSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-transfer-request">
+  <div class="modal-box" style="width:min(460px,100%);">
+    <div class="modal-title">Request stock transfer</div>
+    <input type="hidden" id="transferVehicleId">
+    <p class="text-muted" id="transferVehicleLabel" style="margin-bottom:14px;"></p>
+    <div class="field">
+      <label>Current branch</label>
+      <input type="text" id="transferFromBranch" disabled>
+    </div>
+    <div class="field">
+      <label>Transfer to *</label>
+      <select id="transferToBranch" required></select>
+    </div>
+    <div class="field"><label>Notes</label><textarea id="transferNotes" placeholder="Reason for the transfer, optional"></textarea></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-transfer-request')">Cancel</button>
+      <button type="button" class="btn btn-green" id="btnConfirmTransferRequest">Request transfer</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-reserve-vehicle">
+  <div class="modal-box" style="width:min(420px,100%);">
+    <div class="modal-title">Reserve vehicle</div>
+    <input type="hidden" id="reserveVehicleId">
+    <p class="text-muted" id="reserveVehicleLabel" style="margin-bottom:14px;"></p>
+    <div class="field"><label>Reserved for *</label><select id="reserveCustomer" required></select></div>
+    <div class="field"><label>Reserved until</label><input type="date" id="reserveUntil"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-reserve-vehicle')">Cancel</button>
+      <button type="button" class="btn btn-green" id="btnConfirmReserve">Reserve</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vehicle movement history (Central Inventory, Module 2) -->
+<div class="modal-overlay" id="modal-vehicle-history">
+  <div class="modal-box" style="width:min(480px,100%);">
+    <div class="modal-title" id="vehicleHistoryTitle">Vehicle history</div>
+    <div id="vehicleHistoryList" style="margin-bottom:14px;"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-vehicle-history')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Branch (Multi-Branch Management, Module 1) -->
+<div class="modal-overlay" id="modal-branch">
+  <div class="modal-box">
+    <div class="modal-title" id="branchModalTitle">New branch</div>
+    <form id="branchForm">
+      <div class="field-row">
+        <div class="field"><label>Branch name *</label><input type="text" id="branchNameInput" required></div>
+        <div class="field"><label>Branch code *</label><input type="text" id="branchCode" placeholder="e.g. BRT-01" required></div>
+      </div>
+      <div class="field"><label>Address</label><input type="text" id="branchAddress"></div>
+      <div class="field-row">
+        <div class="field"><label>Manager</label><input type="text" id="branchManager"></div>
+        <div class="field"><label>Phone</label><input type="text" id="branchPhone"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Email</label><input type="email" id="branchEmail"></div>
+        <div class="field"><label>Status</label>
+          <select id="branchStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-branch')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="branchSaveBtn">Save branch</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<!-- Import Vehicles (Excel) -->
+<div class="modal-overlay" id="modal-import-vehicles">
+  <div class="modal-box" style="width:min(680px,100%);">
+    <div class="modal-title">Import vehicles from Excel</div>
+
+    <div class="import-dropzone" id="importDropzone">
+      <span data-lucide="upload-cloud" style="width:28px;height:28px;"></span>
+      <p><strong>Drag &amp; drop</strong> an .xlsx / .xls / .csv file here</p>
+      <p class="text-muted">or click to browse</p>
+      <input type="file" id="importFileInput" accept=".xlsx,.xls,.csv" hidden>
+    </div>
+
+    <p class="field-hint" id="importColumnsHint">
+      Expected columns (any order, case-insensitive): <code>chassis_number*</code>, <code>model*</code>,
+      registration_number, variant, color, battery_capacity, motor_power, manufacture_year, purchase_price, selling_price, status, notes.
+      <a href="#" id="btnDownloadTemplate">Download a template</a>.
+    </p>
+
+    <div id="importSummary"></div>
+    <div class="tbl-wrap" id="importPreviewWrap" style="display:none;max-height:320px;overflow-y:auto;">
+      <table>
+        <thead><tr><th>Row</th><th>Chassis</th><th>Reg. Number</th><th>Model</th><th>Price</th><th>Status</th></tr></thead>
+        <tbody id="importPreviewTbody"></tbody>
+      </table>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-import-vehicles')">Cancel</button>
+      <button type="button" class="btn btn-green" id="btnConfirmImport" disabled>Import vehicles</button>
+    </div>
+  </div>
+</div>
+
+<!-- Inquiry -->
+<div class="modal-overlay" id="modal-inquiry">
+  <div class="modal-box">
+    <div class="modal-title" id="inquiryModalTitle">New inquiry</div>
+    <form id="inquiryForm">
+      <input type="hidden" id="inquiryId">
+
+      <div class="field" id="inquiryCustomerModeField">
+        <label>Customer</label>
+        <select id="inquiryCustomerMode">
+          <option value="new">New customer</option>
+          <option value="existing">Existing customer</option>
+        </select>
+      </div>
+      <div class="field" id="inquiryExistingCustomerWrap" style="display:none;">
+        <label>Select customer</label>
+        <select id="inquiryExistingCustomer"></select>
+      </div>
+      <div id="inquiryNewCustomerWrap">
+        <div class="field-row">
+          <div class="field"><label>Full name *</label><input type="text" id="inquiryCustomerName"></div>
+          <div class="field"><label>Phone *</label><input type="text" id="inquiryCustomerPhone"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Email</label><input type="email" id="inquiryCustomerEmail"></div>
+          <div class="field"><label>Source</label>
+            <select id="inquiryCustomerSource">
+              <option value="walk_in">Walk-in</option>
+              <option value="referral">Referral</option>
+              <option value="social_media">Social media</option>
+              <option value="dealer_network">Dealer network</option>
+              <option value="advertisement">Advertisement</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="field"><label>Interested vehicle (optional)</label><select id="inquiryVehicle"></select></div>
+      <div class="field"><label>Or model name (if no specific unit)</label><input type="text" id="inquiryModelFallback" placeholder="e.g. Alfa Green X2"></div>
+
+      <div class="field-row">
+        <div class="field"><label>Classification</label>
+          <select id="inquiryClassification">
+            <option value="hot">Hot</option>
+            <option value="warm">Warm</option>
+            <option value="cold">Cold</option>
+          </select>
+        </div>
+        <div class="field"><label>Follow-up date</label><input type="date" id="inquiryFollowUp"></div>
+      </div>
+      <div class="field" id="inquiryStatusField" style="display:none;">
+        <label>Status</label>
+        <select id="inquiryStatus">
+          <option value="open">Open</option>
+          <option value="converted">Converted</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+      <div class="field"><label>Handled by (salesperson)</label><input type="text" id="inquiryHandledBy"></div>
+      <div class="field"><label>Notes</label><textarea id="inquiryNotes"></textarea></div>
+
+      <div class="modal-actions" style="justify-content:space-between;">
+        <button type="button" class="btn btn-red" id="btnDeleteInquiry" style="display:none;">Delete</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-teal" id="btnConvertInquiry" style="display:none;">Convert to sale</button>
+          <button type="button" class="btn btn-outline" onclick="closeModal('modal-inquiry')">Cancel</button>
+          <button type="submit" class="btn btn-green" id="inquirySaveBtn">Save</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Sale -->
+<div class="modal-overlay" id="modal-sale">
+  <div class="modal-box">
+    <div class="modal-title">New sale</div>
+    <form id="saleForm">
+      <input type="hidden" id="saleInquiryId">
+      <div class="field"><label>Search stock by chassis number</label><input type="text" id="saleVehicleSearch" placeholder="Type a chassis number…"></div>
+      <div class="field-row">
+        <div class="field"><label>Chassis number *</label><select id="saleVehicle" required></select></div>
+        <div class="field"><label>Model</label><input type="text" id="saleVehicleModelDisplay" disabled placeholder="Select a chassis number first"></div>
+      </div>
+
+      <div class="field">
+        <label>Customer</label>
+        <select id="saleCustomerMode">
+          <option value="new">New customer</option>
+          <option value="existing">Existing customer</option>
+        </select>
+      </div>
+      <div class="field" id="saleExistingCustomerWrap" style="display:none;">
+        <label>Select customer *</label>
+        <select id="saleExistingCustomer"></select>
+      </div>
+      <div id="saleNewCustomerWrap">
+        <div class="field-row">
+          <div class="field"><label>Full name *</label><input type="text" id="saleCustomerName"></div>
+          <div class="field"><label>Phone *</label><input type="text" id="saleCustomerPhone"></div>
+        </div>
+        <div class="field"><label>Email</label><input type="email" id="saleCustomerEmail"></div>
+      </div>
+
+      <div class="field-row">
+        <div class="field"><label>Sale price *</label><input type="number" id="salePrice" min="0" step="0.01" required></div>
+        <div class="field"><label>Sale date</label><input type="date" id="saleDate"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Payment method</label>
+          <select id="salePaymentMethod">
+            <option value="cash">Cash</option>
+            <option value="bank_transfer">Bank Transfer</option>
+            <option value="emi">EMI</option>
+            <option value="cheque">Cheque</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field"><label>Salesperson</label><input type="text" id="saleSalesperson"></div>
+      </div>
+      <p class="field-hint">Creating a sale marks the vehicle as Sold, generates an invoice number automatically, and opens an RC record (default: Pass Required).</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-sale')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="saleSaveBtn">Create sale</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Employee -->
+<div class="modal-overlay" id="modal-employee">
+  <div class="modal-box">
+    <div class="modal-title" id="employeeModalTitle">New employee</div>
+    <form id="employeeForm">
+      <input type="hidden" id="employeeId">
+      <div class="field" style="display:flex;align-items:center;gap:14px;">
+        <img id="employeePhotoPreview" src="" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--surface-2);border:1px solid var(--border);">
+        <div style="flex:1;">
+          <label>Photo</label>
+          <input type="file" id="employeePhotoInput" accept="image/*">
+        </div>
+      </div>
+      <div class="field"><label>Full name *</label><input type="text" id="employeeName" required></div>
+      <div class="field-row">
+        <div class="field"><label>Phone</label><input type="text" id="employeePhone"></div>
+        <div class="field"><label>Email</label><input type="email" id="employeeEmail"></div>
+      </div>
+      <div class="field"><label>Address</label><input type="text" id="employeeAddress"></div>
+      <div class="field-row">
+        <div class="field"><label>Citizenship number</label><input type="text" id="employeeCitizenship"></div>
+        <div class="field"><label>PAN number</label><input type="text" id="employeePan"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Department</label><input type="text" id="employeeDepartment"></div>
+        <div class="field"><label>Designation</label><input type="text" id="employeeDesignation"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Joining date</label><input type="date" id="employeeJoiningDate"></div>
+        <div class="field"><label>Date of birth</label><input type="date" id="employeeDob"></div>
+        <div class="field"><label>Salary</label><input type="number" id="employeeSalary" min="0" step="0.01"></div>
+      </div>
+      <div class="field"><label>Branch</label><select id="employeeBranch"></select></div>
+      <div class="field"><label>Status</label>
+        <select id="employeeStatus">
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+          <option value="resigned">Resigned</option>
+        </select>
+      </div>
+      <div class="field"><label>Notes</label><textarea id="employeeNotes"></textarea></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-employee')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="employeeSaveBtn">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Invite team member -->
+<div class="modal-overlay" id="modal-invite-team">
+  <div class="modal-box">
+    <div class="modal-title">Invite team member</div>
+    <form id="teamInviteForm">
+      <div class="field"><label>Email *</label><input type="email" id="teamInviteEmail" required></div>
+      <div class="field"><label>Full name</label><input type="text" id="teamInviteName"></div>
+      <div class="field"><label>Role *</label><select id="teamInviteRole" required></select></div>
+      <div class="field">
+        <label>Temporary password *</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="teamInvitePassword" required minlength="6" style="flex:1;">
+          <button type="button" class="btn btn-outline btn-sm" id="btnGenerateInvitePassword" style="flex-shrink:0;">Generate</button>
+        </div>
+      </div>
+      <p class="field-hint">This creates their login and access immediately — share this password with them securely so they can sign in and change it.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-invite-team')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="teamInviteSaveBtn">Create account</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Reset team member password -->
+<div class="modal-overlay" id="modal-reset-password">
+  <div class="modal-box">
+    <div class="modal-title">Reset password</div>
+    <p class="text-muted" id="resetPasswordSubtitle" style="margin-bottom:14px;"></p>
+    <form id="resetPasswordForm">
+      <div class="field">
+        <label>New password *</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="resetPasswordNew" required minlength="6" style="flex:1;">
+          <button type="button" class="btn btn-outline btn-sm" id="btnGenerateResetPassword" style="flex-shrink:0;">Generate</button>
+        </div>
+      </div>
+      <p class="field-hint">Takes effect immediately — share the new password with them securely.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-reset-password')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="resetPasswordSaveBtn">Reset password</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Assign branch (Phase 3, branch-scoped staff access) -->
+<div class="modal-overlay" id="modal-assign-branch">
+  <div class="modal-box" style="width:min(420px,100%);">
+    <div class="modal-title">Assign branch access</div>
+    <p class="text-muted" id="assignBranchSubtitle" style="margin-bottom:14px;"></p>
+    <input type="hidden" id="assignBranchTargetId">
+    <div class="field">
+      <label>Branch</label>
+      <select id="assignBranchSelect"></select>
+      <p class="field-hint">Restricts this login to one branch's data — vehicles, sales, customers, inquiries, expenses, purchases and employees. Leave on "All branches" to keep them unrestricted.</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-assign-branch')">Cancel</button>
+      <button type="button" class="btn btn-green" id="btnConfirmAssignBranch">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Expense -->
+<div class="modal-overlay" id="modal-expense">
+  <div class="modal-box">
+    <div class="modal-title">New expense</div>
+    <form id="expenseForm">
+      <div class="field-row">
+        <div class="field"><label>Date</label><input type="date" id="expenseDate"></div>
+        <div class="field"><label>Category *</label><select id="expenseCategory" required></select></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Amount *</label><input type="number" id="expenseAmount" min="0.01" step="0.01" required></div>
+        <div class="field"><label>Branch</label><select id="expenseBranch"></select></div>
+      </div>
+      <div class="field"><label>Description</label><textarea id="expenseDescription"></textarea></div>
+      <div class="field"><label>Receipt (optional)</label><input type="file" id="expenseReceiptInput" accept="image/*,.pdf"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-expense')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="expenseSaveBtn">Save expense</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Payment -->
+<div class="modal-overlay" id="modal-payment">
+  <div class="modal-box">
+    <div class="modal-title">Record payment</div>
+    <p class="text-muted" id="paymentModalSubtitle" style="margin-bottom:14px;"></p>
+    <form id="paymentEntryForm">
+      <div class="field-row">
+        <div class="field"><label>Amount *</label><input type="number" id="paymentEntryAmount" min="0.01" step="0.01" required></div>
+        <div class="field"><label>Date</label><input type="date" id="paymentEntryDate"></div>
+      </div>
+      <div class="field"><label>Payment type</label>
+        <select id="paymentEntryType">
+          <option value="cash">Cash</option>
+          <option value="bank">Bank</option>
+          <option value="finance">Finance</option>
+          <option value="online">Online</option>
+          <option value="cheque">Cheque</option>
+        </select>
+      </div>
+      <div class="field"><label>Notes</label><input type="text" id="paymentEntryNotes"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-payment')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="paymentEntrySaveBtn">Record payment</button>
+      </div>
+    </form>
+    <div class="divider"></div>
+    <div class="card-title">Payment history</div>
+    <div id="paymentHistoryList"></div>
+  </div>
+</div>
+
+<!-- Supplier -->
+<div class="modal-overlay" id="modal-supplier">
+  <div class="modal-box">
+    <div class="modal-title" id="supplierModalTitle">New supplier</div>
+    <form id="supplierForm">
+      <div class="field"><label>Company name *</label><input type="text" id="supplierCompanyName" required></div>
+      <div class="field-row">
+        <div class="field"><label>Contact person</label><input type="text" id="supplierContactPerson"></div>
+        <div class="field"><label>Phone</label><input type="text" id="supplierPhone"></div>
+      </div>
+      <div class="field"><label>Email</label><input type="email" id="supplierEmail"></div>
+      <div class="field"><label>Address</label><input type="text" id="supplierAddress"></div>
+      <div class="field-row">
+        <div class="field"><label>PAN number</label><input type="text" id="supplierPan"></div>
+        <div class="field"><label>Status</label>
+          <select id="supplierStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+        </div>
+      </div>
+      <div class="field"><label>Bank details</label><textarea id="supplierBankDetails" placeholder="Bank name, account number, branch…"></textarea></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-supplier')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="supplierSaveBtn">Save supplier</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- New purchase order -->
+<div class="modal-overlay" id="modal-purchase">
+  <div class="modal-box" style="max-width:720px;">
+    <div class="modal-title">New purchase order</div>
+    <form id="purchaseForm">
+      <div class="field-row">
+        <div class="field"><label>Supplier</label><select id="purchaseSupplier"></select></div>
+        <div class="field"><label>Purchase date</label><input type="date" id="purchaseDate"></div>
+        <div class="field"><label>Branch</label><select id="purchaseBranch"></select></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+        Items
+        <button type="button" class="btn btn-outline btn-sm" id="btnAddPurchaseItem"><span data-lucide="plus"></span> Add item</button>
+      </div>
+      <div id="purchaseItemsRows"></div>
+
+      <div class="field-row" style="margin-top:10px;">
+        <div class="field"><label>Transport cost</label><input type="number" id="purchaseTransportCost" min="0" step="0.01" value="0"></div>
+        <div class="field"><label>Other charges</label><input type="number" id="purchaseOtherCharges" min="0" step="0.01" value="0"></div>
+      </div>
+      <p class="text-muted">Grand total: <strong id="purchaseGrandTotalPreview">Rs. 0.00</strong></p>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-purchase')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="purchaseSaveBtn">Create purchase order</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- View purchase order -->
+<div class="modal-overlay" id="modal-purchase-view">
+  <div class="modal-box">
+    <div class="modal-title" id="purchaseViewTitle">Purchase order</div>
+    <p class="text-muted" id="purchaseViewSubtitle" style="margin-bottom:14px;"></p>
+    <div id="purchaseViewItems"></div>
+    <div class="divider"></div>
+    <p style="display:flex;justify-content:space-between;font-weight:700;">
+      <span>Grand total</span><span id="purchaseViewGrandTotal">Rs. 0.00</span>
+    </p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-purchase-view')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Spare part -->
+<div class="modal-overlay" id="modal-spare-part">
+  <div class="modal-box">
+    <div class="modal-title" id="sparePartModalTitle">New spare part</div>
+    <form id="sparePartForm">
+      <div class="field"><label>Part name *</label><input type="text" id="sparePartName" required></div>
+      <div class="field-row">
+        <div class="field"><label>Barcode</label><input type="text" id="sparePartBarcode"></div>
+        <div class="field"><label>Category</label><input type="text" id="sparePartCategory" placeholder="e.g. Brakes, Battery, Tyres"></div>
+      </div>
+      <div class="field"><label>Supplier</label><select id="sparePartSupplier"></select></div>
+      <div class="field-row">
+        <div class="field"><label>Unit cost</label><input type="number" id="sparePartUnitCost" min="0" step="0.01" value="0"></div>
+        <div class="field"><label>Selling price</label><input type="number" id="sparePartSellingPrice" min="0" step="0.01" value="0"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Minimum stock level</label><input type="number" id="sparePartMinStock" min="0" value="3"></div>
+        <div class="field"><label>Branch</label><select id="sparePartBranch"></select></div>
+      </div>
+      <div class="field"><label>Status</label>
+        <select id="sparePartStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-spare-part')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="sparePartSaveBtn">Save part</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Stock movement (purchase / sale / adjustment) -->
+<div class="modal-overlay" id="modal-stock-movement">
+  <div class="modal-box" style="width:min(420px,100%);">
+    <div class="modal-title">Stock movement</div>
+    <input type="hidden" id="movementPartId">
+    <p class="text-muted" id="movementPartLabel" style="margin-bottom:14px;"></p>
+    <form id="stockMovementForm">
+      <div class="field"><label>Type</label>
+        <select id="movementType">
+          <option value="purchase">Purchase (stock in)</option>
+          <option value="sale">Over-the-counter sale (stock out)</option>
+          <option value="adjustment">Adjustment / correction</option>
+        </select>
+      </div>
+      <div class="field" id="movementDirectionWrap" style="display:none;">
+        <label>Direction</label>
+        <select id="movementDirection"><option value="in">Add to stock</option><option value="out">Remove from stock</option></select>
+      </div>
+      <div class="field"><label>Quantity *</label><input type="number" id="movementQuantity" min="1" required></div>
+      <div class="field"><label>Note</label><input type="text" id="movementNote" placeholder="Optional reason or reference"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-stock-movement')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="stockMovementSaveBtn">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- New journal entry -->
+<div class="modal-overlay" id="modal-journal-entry">
+  <div class="modal-box" style="max-width:620px;">
+    <div class="modal-title">New journal entry</div>
+    <form id="journalEntryForm">
+      <div class="field-row">
+        <div class="field"><label>Date</label><input type="date" id="journalEntryDate"></div>
+        <div class="field"><label>Branch</label><select id="journalEntryBranch"></select></div>
+      </div>
+      <div class="field"><label>Description *</label><input type="text" id="journalEntryDescription" required placeholder="e.g. Owner capital injection"></div>
+
+      <div class="divider"></div>
+      <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+        Lines
+        <button type="button" class="btn btn-outline btn-sm" id="btnAddJournalLine"><span data-lucide="plus"></span> Add line</button>
+      </div>
+      <div id="journalLinesRows"></div>
+      <p class="text-muted" id="journalBalancePreview">Debit Rs. 0.00 · Credit Rs. 0.00</p>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-journal-entry')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="journalEntrySaveBtn">Post entry</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- New service job card --><div class="modal-overlay" id="modal-service-job">
+  <div class="modal-box" style="max-width:720px;">
+    <div class="modal-title">New job card</div>
+    <form id="serviceJobForm">
+      <div class="field"><label>Vehicle</label>
+        <select id="jobVehicleMode"><option value="existing">One of our vehicles</option><option value="manual">Not in our system (enter plate number)</option></select>
+      </div>
+      <div class="field" id="jobExistingVehicleWrap"><select id="jobExistingVehicle"></select></div>
+      <div class="field" id="jobVehicleNumberWrap" style="display:none;"><input type="text" id="jobVehicleNumberText" placeholder="Plate / registration number"></div>
+
+      <div class="field"><label>Customer</label>
+        <select id="jobCustomerMode"><option value="existing">Existing customer</option><option value="new">New / walk-in</option></select>
+      </div>
+      <div class="field" id="jobExistingCustomerWrap"><select id="jobExistingCustomer"></select></div>
+      <div class="field-row" id="jobNewCustomerWrap" style="display:none;">
+        <div class="field"><label>Name</label><input type="text" id="jobCustomerName"></div>
+        <div class="field"><label>Phone</label><input type="text" id="jobCustomerPhone"></div>
+      </div>
+
+      <div class="field"><label>Problem description *</label><textarea id="jobProblem" required></textarea></div>
+      <div class="field-row">
+        <div class="field"><label>Technician</label><input type="text" id="jobTechnician"></div>
+        <div class="field"><label>Labor cost</label><input type="number" id="jobLaborCost" min="0" step="0.01" value="0"></div>
+        <div class="field"><label>Branch</label><select id="jobBranch"></select></div>
+      </div>
+
+      <div class="field" style="flex-direction:row;align-items:center;gap:8px;">
+        <input type="checkbox" id="jobWarrantyCovered" style="width:auto;"> <label style="margin:0;">Covered under warranty</label>
+      </div>
+      <div class="field" id="jobWarrantyNotesWrap" style="display:none;"><label>Warranty notes</label><input type="text" id="jobWarrantyNotes"></div>
+
+      <div class="divider"></div>
+      <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+        Parts used (optional — can add later)
+        <button type="button" class="btn btn-outline btn-sm" id="btnAddJobPartRow"><span data-lucide="plus"></span> Add part</button>
+      </div>
+      <div id="jobPartsRows"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-service-job')">Cancel</button>
+        <button type="submit" class="btn btn-green" id="serviceJobSaveBtn">Create job card</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- View / manage service job -->
+<div class="modal-overlay" id="modal-service-job-view">
+  <div class="modal-box" style="max-width:640px;">
+    <div class="modal-title" id="jobViewTitle">Job card</div>
+    <p class="text-muted" id="jobViewSubtitle" style="margin-bottom:14px;"></p>
+
+    <div class="field-row">
+      <div class="field"><label>Status</label><select id="jobStatusSelect">
+        <option value="open">Open</option>
+        <option value="in_progress">In progress</option>
+        <option value="waiting_parts">Waiting on parts</option>
+        <option value="completed">Completed</option>
+        <option value="cancelled">Cancelled</option>
+      </select></div>
+      <div class="field"><label>Labor cost</label><input type="number" id="jobLaborCostInput" min="0" step="0.01"></div>
+    </div>
+
+    <p><strong>Problem:</strong> <span id="jobViewProblem"></span></p>
+    <p><strong>Technician:</strong> <span id="jobViewTechnician"></span></p>
+    <p><strong>Warranty:</strong> <span id="jobViewWarranty"></span></p>
+
+    <div class="divider"></div>
+    <div class="card-title">Parts used</div>
+    <div id="jobViewParts" style="margin-bottom:10px;"></div>
+    <div class="field-row" style="align-items:flex-end;">
+      <div class="field"><label>Add part</label><select id="jobAddPartSelect"></select></div>
+      <div class="field"><label>Qty</label><input type="number" id="jobAddPartQty" min="1" value="1" style="max-width:80px;"></div>
+      <button type="button" class="btn btn-outline" id="btnAddPartToJob">Add</button>
+    </div>
+
+    <div class="divider"></div>
+    <div id="jobViewTotals"></div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="btnPrintServiceInvoice"><span data-lucide="printer"></span> Print invoice</button>
+      <button type="button" class="btn btn-green" onclick="closeModal('modal-service-job-view')">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Customer profile -->
+<div class="modal-overlay" id="modal-customer-profile">
+  <div class="modal-box" style="max-width:640px;">
+    <div class="modal-title" id="customerProfileName">Customer</div>
+    <p class="text-muted" id="customerProfileMeta" style="margin-bottom:14px;"></p>
+
+    <div class="card-title">Activity timeline</div>
+    <div id="customerProfileTimeline" style="margin-bottom:18px;"></div>
+
+    <div class="divider"></div>
+    <div class="card-title">Documents</div>
+    <div id="customerProfileDocs" style="margin-bottom:14px;"></div>
+    <form id="customerDocForm" class="field-row" style="align-items:flex-end;">
+      <div class="field"><label>Document type</label>
+        <select id="customerDocType">
+          <option value="citizenship">Citizenship</option>
+          <option value="license">License</option>
+          <option value="pan">PAN</option>
+          <option value="invoice">Invoice</option>
+          <option value="insurance">Insurance</option>
+          <option value="finance_paper">Finance paper</option>
+          <option value="vehicle_image">Vehicle image</option>
+          <option value="rc_document">RC document</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="field"><label>File</label><input type="file" id="customerDocFile" required></div>
+      <button type="submit" class="btn btn-green" id="customerDocSaveBtn">Upload</button>
+    </form>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('modal-customer-profile')">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastWrap"></div>
+<div id="printableInvoice"></div>
+
+<script>
+  // Small non-module inline helpers used directly by markup `onclick` attrs
+  // for modal close buttons (kept dependency-free from the ES module graph).
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

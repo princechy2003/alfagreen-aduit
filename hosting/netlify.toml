@@ -1,0 +1,104 @@
+# netlify.toml
+# Drop this file in the root of the project (same level as index.html).
+# Netlify applies these headers to every response automatically.
+#
+# Test after deploying: https://securityheaders.com
+# Target grade: A or A+
+
+[build]
+  publish = "."  # adjust if your HTML files are in a subfolder
+
+# ── Security headers ──────────────────────────────────────────────
+[[headers]]
+  for = "/*"
+
+  [headers.values]
+
+    # ── Content Security Policy ───────────────────────────────────
+    # Prevents XSS by whitelisting exactly which sources the browser
+    # may load scripts, styles, fonts, and API calls from.
+    #
+    # HOW TO AUDIT:
+    #   1. Open DevTools → Console after deploying
+    #   2. Any "Content Security Policy" violation shows the blocked source
+    #   3. Add it to the correct directive below if legitimate
+    #
+    # Current allowlist (matches the CDNs actually used in the HTML files):
+    Content-Security-Policy = """
+      default-src 'self';
+      script-src  'self'
+                  https://esm.sh
+                  https://cdn.jsdelivr.net
+                  https://cdnjs.cloudflare.com;
+      style-src   'self'
+                  'unsafe-inline'
+                  https://cdn.jsdelivr.net
+                  https://cdnjs.cloudflare.com;
+      img-src     'self'
+                  data:
+                  blob:
+                  https://*.supabase.co
+                  https://*.supabase.in;
+      font-src    'self'
+                  https://cdn.jsdelivr.net
+                  https://cdnjs.cloudflare.com;
+      connect-src 'self'
+                  https://*.supabase.co
+                  https://*.supabase.in;
+      frame-src   'none';
+      object-src  'none';
+      base-uri    'self';
+      form-action 'self';
+      upgrade-insecure-requests;
+    """
+
+    # ── Clickjacking prevention ───────────────────────────────────
+    X-Frame-Options = "DENY"
+
+    # ── MIME sniffing prevention ──────────────────────────────────
+    X-Content-Type-Options = "nosniff"
+
+    # ── Referrer control ──────────────────────────────────────────
+    # Sends the full URL only on same-origin requests; sends only the
+    # origin (no path) on cross-origin HTTPS; sends nothing on HTTP.
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+    # ── HTTPS enforcement (HSTS) ──────────────────────────────────
+    # Once a browser sees this header it will refuse plain HTTP for
+    # 2 years. Only enable after confirming HTTPS works on your domain.
+    # Remove or shorten max-age while testing if needed.
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+
+    # ── Browser feature restrictions ──────────────────────────────
+    # ERP doesn't need geolocation, microphone, camera, or USB.
+    Permissions-Policy = """
+      geolocation=(),
+      microphone=(),
+      camera=(),
+      usb=(),
+      payment=(),
+      fullscreen=(self)
+    """
+
+    # ── Cross-Origin policies ─────────────────────────────────────
+    # Prevents side-channel attacks (Spectre) from cross-origin frames.
+    Cross-Origin-Opener-Policy   = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"
+    Cross-Origin-Resource-Policy = "same-origin"
+
+# ── Cache control for JS files ────────────────────────────────────
+# Long cache for versioned assets, no-cache for HTML entry points.
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
