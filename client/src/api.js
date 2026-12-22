@@ -1,0 +1,40 @@
+import { getToken } from "./auth/token.js";
+
+export class ApiError extends Error {
+  constructor(message, status, data) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.data = data;
+  }
+}
+
+export async function api(path, options = {}) {
+  const { method = "GET", body, headers = {}, signal } = options;
+  const token = getToken();
+  const requestHeaders = { ...headers };
+
+  if (token) requestHeaders.Authorization = `Bearer ${token}`;
+  let payload = body;
+  if (body !== undefined && !(body instanceof FormData)) {
+    requestHeaders["Content-Type"] = "application/json";
+    payload = JSON.stringify(body);
+  }
+
+  const response = await fetch(path, {
+    method,
+    headers: requestHeaders,
+    body: payload,
+    signal,
+  });
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(
+      data?.error || data?.message || `Request failed (${response.status})`,
+      response.status,
+      data
+    );
+  }
+  return data;
+}
