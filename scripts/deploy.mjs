@@ -20,6 +20,7 @@ const WANTED_PATH = (process.env.FTP_PATH || '').replace(/^\/+|\/+$/g, '');
 const VERBOSE = String(process.env.FTP_VERBOSE || '').toLowerCase() === 'true';
 
 if (!PASSWORD) {
+  ghError('Missing FTP password', 'FTP_PASSWORD is not set. GitHub Actions: add repository secret ALFAGREEN_FTP_PASSWORD. Local Windows: set FTP_PASSWORD, then run deploy.cmd.');
   console.error('FTP_PASSWORD is not set.');
   console.error('GitHub Actions: add the repository secret ALFAGREEN_FTP_PASSWORD.');
   console.error('Local Windows: set FTP_PASSWORD, then run deploy.cmd.');
@@ -27,6 +28,11 @@ if (!PASSWORD) {
 }
 
 const TOP_DIRS = ['server', 'public'];
+
+function ghError(title, message) {
+  const clean = String(message).replace(/[\r\n]+/g, ' ').trim();
+  console.log(`::error title=${title}::${clean}`);
+}
 const SKIP_NAMES = new Set(['.git', 'node_modules', 'uploads', 'tmp', '.DS_Store', 'Thumbs.db']);
 
 function skipFile(rel) {
@@ -99,6 +105,7 @@ async function main() {
       }
 
       if (!appRoot) {
+        ghError('Wrong FTP folder', `Could not find server/ and public/ in the FTP login folder. FTP login folder has: ${top.join(', ') || '(empty)'}. Fix: in cPanel > FTP Accounts, set this FTP account directory to "alfagreen", or set repository variable ALFAGREEN_FTP_PATH to the folder that contains server/ and public/.`);
         console.error('Could not find the app folder (server/ and public/) in the FTP login folder.');
         console.error('FTP login folder has: ' + (top.join(', ') || '(empty)'));
         console.error('Fix: in cPanel > FTP Accounts, set this FTP account directory to "alfagreen".');
@@ -142,8 +149,16 @@ async function main() {
     console.log('Upload complete. The Node.js app was asked to restart.');
     console.log('Check: https://alfa.jagannathconstructionnepal.com/api/config');
   } catch (err) {
-    console.error('Deploy failed: ' + (err && err.message ? err.message : err));
-    if (err && err.code) console.error('FTP code: ' + err.code);
+    const message = err && err.message ? err.message : String(err);
+    const code = err && err.code ? err.code : '';
+    const isLoginFailure = code === 530 || /530|login|not logged in|authentication/i.test(message);
+    if (isLoginFailure) {
+      ghError('FTP login failed', `FTP login failed for ${USER} at ${HOST}:${PORT}. Check the ALFAGREEN_FTP_PASSWORD secret and the FTP username. FTP reply: ${message}${code ? ` (code ${code})` : ''}`);
+    } else {
+      ghError('Deploy failed', `Deploy failed: ${message}${code ? ` (FTP code ${code})` : ''}`);
+    }
+    console.error('Deploy failed: ' + message);
+    if (code) console.error('FTP code: ' + code);
     process.exitCode = 1;
   } finally {
     client.close();
