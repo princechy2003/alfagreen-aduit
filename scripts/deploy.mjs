@@ -31,7 +31,7 @@ const TOP_DIRS = ['server', 'public'];
 
 function ghError(title, message) {
   const clean = String(message).replace(/[\r\n]+/g, ' ').trim();
-  console.log(`::error title=${title}::${clean}`);
+  console.log(`::error::${clean}`);
 }
 const SKIP_NAMES = new Set(['.git', 'node_modules', 'uploads', 'tmp', '.DS_Store', 'Thumbs.db']);
 
