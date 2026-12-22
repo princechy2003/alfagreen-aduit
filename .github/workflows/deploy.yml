@@ -1,0 +1,46 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check server syntax
+        run: node --check server/index.js
+
+      - name: Install deploy dependencies
+        run: npm ci --prefix scripts
+
+      - name: Deploy over FTPS
+        env:
+          FTP_HOST: ${{ vars.ALFAGREEN_FTP_HOST || 'ftp.jagannathconstructionnepal.com' }}
+          FTP_USER: ${{ vars.ALFAGREEN_FTP_USER || 'deploy@alfa.jagannathconstructionnepal.com' }}
+          FTP_PASSWORD: ${{ secrets.ALFAGREEN_FTP_PASSWORD }}
+          FTP_PORT: ${{ vars.ALFAGREEN_FTP_PORT || '21' }}
+          FTP_SECURE: 'true'
+          FTP_PATH: ${{ vars.ALFAGREEN_FTP_PATH }}
+        run: node scripts/deploy.mjs
+
+      - name: Check live site
+        run: |
+          curl -sS --fail --max-time 30 --retry 5 --retry-delay 10 \
+            https://alfa.jagannathconstructionnepal.com/api/config

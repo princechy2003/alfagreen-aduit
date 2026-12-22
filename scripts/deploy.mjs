@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// Upload the Alfa Green app to cPanel over explicit FTPS.
+// It uploads server/ and public/ only. It never uploads server/.env or server/uploads/.
+import path from 'node:path';
+import fs from 'node:fs';
+import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import ftpPkg from 'basic-ftp';
+
+const { Client } = ftpPkg;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, '..');
+
+const HOST = process.env.FTP_HOST || 'ftp.jagannathconstructionnepal.com';
+const USER = process.env.FTP_USER || 'deploy@alfa.jagannathconstructionnepal.com';
+const PASSWORD = process.env.FTP_PASSWORD || '';
+const PORT = Number(process.env.FTP_PORT || 21);
+const SECURE = String(process.env.FTP_SECURE || 'true').toLowerCase() !== 'false';
+const WANTED_PATH = (process.env.FTP_PATH || '').replace(/^\/+|\/+$/g, '');
+const VERBOSE = String(process.env.FTP_VERBOSE || '').toLowerCase() === 'true';
+
+if (!PASSWORD) {
+  console.error('FTP_PASSWORD is not set.');
+  console.error('GitHub Actions: add the repository secret ALFAGREEN_FTP_PASSWORD.');
+  console.error('Local Windows: set FTP_PASSWORD, then run deploy.cmd.');
+  process.exit(1);
+}
+
+const TOP_DIRS = ['server', 'public'];
+const SKIP_NAMES = new Set(['.git', 'node_modules', 'uploads', 'tmp', '.DS_Store', 'Thumbs.db']);
+
+function skipFile(rel) {
+  const parts = rel.split('/');
+  const name = parts[parts.length - 1];
+  if (name === '.env' || name.endsWith('.log')) return true;
+  if (SKIP_NAMES.has(name)) return true;
+  return parts.some((p) => p === 'node_modules' || p === '.git');
+}
+
+function walk(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    const rel = path.relative(root, full).split(path.sep).join('/');
+    if (skipFile(rel)) continue;
+    if (entry.isDirectory()) walk(full, out);
+    else if (entry.isFile()) out.push({ full, rel });
+  }
+  return out;
+}
+
+function remoteJoin(...parts) {
+  const clean = parts.filter((p) => p && p !== '/').map((p) => String(p).replace(/^\/+|\/+$/g, ''));
+  return '/' + clean.join('/');
+}
+
+async function namesIn(client, dir) {
+  try {
+    const list = await client.list(dir);
+    return list.map((f) => f.name);
+  } catch {
+    return [];
+  }
+}
+
+async function main() {
+  const client = new Client(120000);
+  client.ftp.verbose = VERBOSE;
+
+  try {
+    await client.access({
+      host: HOST,
+      user: USER,
+      password: PASSWORD,
+      port: PORT,
+      secure: SECURE,
+      secureOptions: SECURE ? { rejectUnauthorized: false } : undefined,
+    });
+
+    console.log(`Connected to ${HOST}:${PORT} as ${USER}`);
+    const loginDir = await client.pwd();
+    console.log(`FTP login folder: ${loginDir}`);
+
+    let appRoot = '';
+
+    if (WANTED_PATH) {
+      await client.cd(remoteJoin(WANTED_PATH));
+      appRoot = await client.pwd();
+    } else {
+      await client.cd('/');
+      const top = await namesIn(client, '/');
+      if (top.includes('server') && top.includes('public')) {
+        appRoot = await client.pwd();
+      } else if (top.includes('alfagreen')) {
+        const inner = await namesIn(client, remoteJoin('alfagreen'));
+        if (inner.includes('server') && inner.includes('public')) {
+          await client.cd(remoteJoin('alfagreen'));
+          appRoot = await client.pwd();
+        }
+      }
+
+      if (!appRoot) {
+        console.error('Could not find the app folder (server/ and public/) in the FTP login folder.');
+        console.error('FTP login folder has: ' + (top.join(', ') || '(empty)'));
+        console.error('Fix: in cPanel > FTP Accounts, set this FTP account directory to "alfagreen".');
+        console.error('Or set the repository variable ALFAGREEN_FTP_PATH to the folder that contains server/ and public/.');
+        process.exitCode = 1;
+        return;
+      }
+    }
+
+    console.log(`App folder on server: ${appRoot}`);
+
+    const serverNames = await namesIn(client, remoteJoin(appRoot, 'server'));
+    if (!serverNames.includes('.env')) {
+      console.warn('WARNING: server/.env was not found in the app server folder.');
+      console.warn('Create server/.env on the server first. See deploy/CPANEL-DEPLOY.md step 5.');
+    }
+
+    const files = TOP_DIRS.flatMap((dir) => walk(path.join(root, dir)));
+    console.log(`Files to upload: ${files.length}`);
+
+    let done = 0;
+    for (const file of files) {
+      const remoteFile = remoteJoin(appRoot, file.rel);
+      const remoteDir = path.posix.dirname(remoteFile);
+      await client.ensureDir(remoteDir);
+      await client.uploadFrom(file.full, path.posix.basename(remoteFile));
+      done += 1;
+      if (done === 1 || done % 10 === 0 || done === files.length) {
+        console.log(`Uploaded ${done}/${files.length}: ${file.rel}`);
+      }
+    }
+
+    // Passenger restarts the cPanel Node.js app when tmp/restart.txt changes.
+    const restartDir = remoteJoin(appRoot, 'server', 'tmp');
+    await client.ensureDir(restartDir);
+    await client.uploadFrom(
+      Readable.from([`restart ${new Date().toISOString()}\n`]),
+      'restart.txt'
+    );
+
+    console.log('Upload complete. The Node.js app was asked to restart.');
+    console.log('Check: https://alfa.jagannathconstructionnepal.com/api/config');
+  } catch (err) {
+    console.error('Deploy failed: ' + (err && err.message ? err.message : err));
+    if (err && err.code) console.error('FTP code: ' + err.code);
+    process.exitCode = 1;
+  } finally {
+    client.close();
+  }
+}
+
+main();

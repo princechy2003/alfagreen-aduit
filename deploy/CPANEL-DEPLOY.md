@@ -98,5 +98,5 @@ If HTTPS shows a warning, open cPanel -> **SSL/TLS Status** and run **AutoSSL** 
 - Change the default admin password.
 - Update company name, phone, address, and invoice prefix in Settings.
 - Uploaded files go to `server/uploads/`; do not delete this folder when updating the app.
-- For updates: upload/replace `server/` files, keep `server/.env` and `server/uploads/`, then click **Restart** on the Node.js application.
+- For updates: use automatic FTP deploy. See [../DEPLOY.md](../DEPLOY.md). The deploy keeps `server/.env` and `server/uploads/`.
 - Back up the database from phpMyAdmin or cPanel Backup before large updates.

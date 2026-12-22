@@ -1,0 +1,10 @@
+{
+  "name": "alfagreen-deploy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "FTP deploy helper for Alfa Green ERP",
+  "dependencies": {
+    "basic-ftp": "^5.0.5"
+  }
+}

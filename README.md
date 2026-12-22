@@ -33,7 +33,7 @@ Converted from the original Supabase-based single-page app. The frontend (in `pu
 
 5. Default login: admin@alfagreen.com / admin123 (change in production).
 
-6. cPanel deployment: see [deploy/CPANEL-DEPLOY.md](deploy/CPANEL-DEPLOY.md).
+6. cPanel deployment: see [deploy/CPANEL-DEPLOY.md](deploy/CPANEL-DEPLOY.md). Automatic FTP deploy: see [DEPLOY.md](DEPLOY.md).
 
 ## Structure
 - `server/` — Express API, MySQL pool, auth (JWT), generic CRUD, storage uploads, create-sale, etc.
