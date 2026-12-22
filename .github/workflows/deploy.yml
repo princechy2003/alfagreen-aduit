@@ -33,6 +33,9 @@ jobs:
       - name: Test annotation
         run: echo "::error::Test annotation from echo"
 
+      - name: Test node annotation
+        run: node -e "console.log('::error::Test annotation from node')"
+
       - name: Deploy over FTPS
         env:
           FTP_HOST: ${{ vars.ALFAGREEN_FTP_HOST || 'ftp.jagannathconstructionnepal.com' }}
