@@ -29,9 +29,11 @@ Converted from the original Supabase-based single-page app. The frontend (in `pu
    ```bash
    cd server && npm start
    ```
-   Open http://localhost:3000
+   Open http://localhost:4000
 
 5. Default login: admin@alfagreen.com / admin123 (change in production).
+
+6. cPanel deployment: see [deploy/CPANEL-DEPLOY.md](deploy/CPANEL-DEPLOY.md).
 
 ## Structure
 - `server/` — Express API, MySQL pool, auth (JWT), generic CRUD, storage uploads, create-sale, etc.

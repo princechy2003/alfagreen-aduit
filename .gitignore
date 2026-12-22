@@ -4,4 +4,6 @@ client/node_modules/
 client/dist/
 server/.env
 server/uploads/
+deploy/*.zip
+deploy/.pkg/
 *.log
