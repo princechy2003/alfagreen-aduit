@@ -8,3 +8,5 @@ server/uploads/
 deploy/*.zip
 deploy/.pkg/
 *.log
+.vercel
+.env*
