@@ -94,7 +94,8 @@ async function main() {
     } else {
       await client.cd('/');
       const top = await namesIn(client, '/');
-      if (top.includes('server') && top.includes('public')) {
+      if (top.includes('server')) {
+        // FTP account folder is the app folder (first deploy or existing app).
         appRoot = await client.pwd();
       } else if (top.includes('alfagreen')) {
         const inner = await namesIn(client, remoteJoin('alfagreen'));
@@ -102,6 +103,9 @@ async function main() {
           await client.cd(remoteJoin('alfagreen'));
           appRoot = await client.pwd();
         }
+      } else if (top.every((name) => name === '.ftpquota')) {
+        // Fresh, empty FTP account folder: upload the app directly into it.
+        appRoot = await client.pwd();
       }
 
       if (!appRoot) {

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // Temporary diagnostic: list the cPanel FTP account layout. Makes no changes.
-import { Readable } from 'node:stream';
 import ftpPkg from 'basic-ftp';
 
 const { Client } = ftpPkg;
@@ -36,11 +35,10 @@ async function main() {
     }
     try {
       await client.cd('/');
-      const probeName = 'alfagreen-probe.txt';
-      await client.uploadFrom(Readable.from(['alfagreen ftp probe\n']), probeName);
-      console.log(`Uploaded probe file: ${probeName}`);
+      await client.remove('alfagreen-probe.txt');
+      console.log('Removed probe file: alfagreen-probe.txt');
     } catch (e) {
-      console.log('probe upload failed: ' + e.message);
+      console.log('probe file remove: ' + e.message);
     }
     for (const d of ['alfagreen', 'httpdocs', 'public_html', 'alfa', 'alfa.jagannathconstructionnepal.com', 'server', 'public']) {
       try {
