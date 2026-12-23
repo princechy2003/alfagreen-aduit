@@ -4,8 +4,10 @@
 
 SET NAMES utf8mb4;
 
--- Create the database if it does not exist, then use it
-CREATE DATABASE IF NOT EXISTS jagannat_alfagreen_erp
+-- Drop the existing database and create a fresh one
+DROP DATABASE IF EXISTS jagannat_alfagreen_erp;
+
+CREATE DATABASE jagannat_alfagreen_erp
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
