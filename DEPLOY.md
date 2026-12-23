@@ -22,7 +22,7 @@ The deploy writes `server/tmp/restart.txt`. This asks the cPanel Node.js app to 
 
 1. Finish the cPanel server setup first. See [deploy/CPANEL-DEPLOY.md](deploy/CPANEL-DEPLOY.md). You must create the subdomain, import `server/schema.sql`, create `server/.env`, and create the Node.js app with root `alfagreen/server`.
 
-2. Check that the FTP account can see the app folder. In cPanel **FTP Accounts**, the directory for `deploy@alfa.jagannathconstructionnepal.com` must be `alfagreen` (the folder that contains `server/` and `public/`). The workflow also finds `alfagreen/` if the FTP account starts at the home folder. If your FTP folder is different, add a repository variable `ALFAGREEN_FTP_PATH` with the folder that contains `server/` and `public/`.
+2. Check the FTP account folder. In cPanel **FTP Accounts**, find the directory for `deploy@alfa.jagannathconstructionnepal.com`. The workflow uploads `server/` and `public/` into that folder when it is empty (only `.ftpquota`), or into an `alfagreen/` folder when one exists there. In cPanel **Setup Node.js App**, set **Application root** to `<FTP folder>/server`, for example `alfagreen/server`.
 
 3. Add the FTP password as a GitHub repository secret:
    - Open https://github.com/princechy2003/alfagreen-aduit/settings/secrets/actions/new
