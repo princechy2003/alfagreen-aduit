@@ -1,8 +1,16 @@
 -- MariaDB / MySQL schema for Alfa Green EV Showroom ERP
 -- Rebuilt to match the fields and tables the frontend (js/*.js) actually uses.
--- Run: mysql -u root alfagreen_erp < server/schema.sql
+-- Run: mysql -u root -p < server/schema.sql
 
 SET NAMES utf8mb4;
+
+-- Create the database if it does not exist, then use it
+CREATE DATABASE IF NOT EXISTS jagannat_alfagreen_erp
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE jagannat_alfagreen_erp;
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- -----------------------------------------------------

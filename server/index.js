@@ -21,7 +21,7 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Serve uploaded files
-const uploadsDir = path.join(__dirname, 'uploads');
+const uploadsDir = process.env.VERCEL ? path.join('/tmp', 'uploads') : path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 app.use('/uploads', express.static(uploadsDir));
 
@@ -33,6 +33,15 @@ if (fs.existsSync(publicDir)) app.use(express.static(publicDir));
 const upload = multer({ storage: multer.memoryStorage() });
 
 // ---- Config ----
+app.get('/api/health', async (req, res) => {
+  try {
+    await query('SELECT 1');
+    res.json({ ok: true, db: 'connected' });
+  } catch (err) {
+    res.status(500).json({ ok: false, db: 'error', error: err.message });
+  }
+});
+
 app.get('/api/config', (req, res) => {
   res.json({
     supabaseUrl: null,
@@ -313,6 +322,10 @@ app.get('*', (req, res) => {
   else res.status(404).send('Not found');
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Alfa Green server running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Alfa Green server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;

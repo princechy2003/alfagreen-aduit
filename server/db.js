@@ -3,11 +3,11 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT || '3306', 10),
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASS || '',
-  database: process.env.DB_NAME || 'alfagreen_erp',
+  host: process.env.DB_HOST || process.env.MARIADB_HOST || 'localhost',
+  port: parseInt(process.env.DB_PORT || process.env.MARIADB_PORT || '3306', 10),
+  user: process.env.DB_USER || process.env.MARIADB_USER || 'root',
+  password: process.env.DB_PASS || process.env.MARIADB_PASSWORD || '',
+  database: process.env.DB_NAME || process.env.MARIADB_DATABASE || 'jagannat_alfagreen_erp',
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
