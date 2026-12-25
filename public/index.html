@@ -678,10 +678,13 @@
           <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text-muted);">
             <input type="checkbox" id="sparePartLowStockFilter"> Low stock only
           </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text-muted);">
+            <input type="checkbox" id="sparePartReorderFilter"> Reorder needed only
+          </label>
         </div>
         <div class="tbl-wrap desktop-table">
           <table>
-            <thead><tr><th>Part</th><th>Category</th><th>Supplier</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+            <thead><tr><th>Part</th><th>Category</th><th>Supplier</th><th>Price</th><th>Stock</th><th>Use/mo</th><th>Reorder</th><th></th></tr></thead>
             <tbody id="sparePartsTbody"></tbody>
           </table>
         </div>

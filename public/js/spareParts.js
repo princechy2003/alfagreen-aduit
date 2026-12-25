@@ -8,6 +8,11 @@
 // ═══════════════════════════════════════════════════════════════════
 import { sb } from "./supabaseClient.js";
 import { state, setCache } from "./state.js";
+
+// Simple demand forecast: average monthly usage over the last 90 days
+// of spare_part_transactions (outgoing quantities), projected forward.
+const FORECAST_DAYS = 90;
+const forecastByPart = new Map();
 import {
   toast, openModal, closeModal, money, escapeHtml, required,
   loadingRow, emptyState, debounce, fillSelect, refreshIcons,
@@ -15,7 +20,7 @@ import {
 
 export async function loadSpareParts() {
   const tbody = document.getElementById("sparePartsTbody");
-  if (tbody) tbody.innerHTML = loadingRow(7);
+  if (tbody) tbody.innerHTML = loadingRow(8);
   const { data, error } = await sb
     .from("spare_parts")
     .select("*, suppliers(company_name)")
@@ -23,16 +28,46 @@ export async function loadSpareParts() {
     .order("part_name");
   if (error) { toast(error.message, "err"); return; }
   setCache("spareParts", data);
+
+  // Load recent transactions to build a simple demand forecast.
+  forecastByPart.clear();
+  const cutoff = new Date(Date.now() - FORECAST_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const { data: txs } = await sb
+    .from("spare_part_transactions")
+    .select("spare_part_id, quantity_change, created_at")
+    .gte("created_at", cutoff);
+  const usage = new Map();
+  (txs || []).forEach((t) => {
+    if (!t.spare_part_id) return;
+    const q = Number(t.quantity_change || 0);
+    if (q >= 0) return; // only outgoing usage counts
+    const cur = usage.get(t.spare_part_id) || 0;
+    usage.set(t.spare_part_id, cur + Math.abs(q));
+  });
+  (data || []).forEach((p) => {
+    const used = usage.get(p.id) || 0;
+    const avgMonthly = used / (FORECAST_DAYS / 30);
+    const forecastNext = Math.ceil(avgMonthly);
+    const suggested = Math.max(0, forecastNext + Number(p.min_stock_level || 0) - Number(p.quantity_in_stock || 0));
+    forecastByPart.set(p.id, { avgMonthly, forecastNext, suggested });
+  });
+
   renderSpareParts();
   fillSelect("jobPartSelect", (state.spareParts || []).filter((p) => p.status === "active" && p.quantity_in_stock > 0), "Select part", "part_name");
+}
+
+function forecastFor(id) {
+  return forecastByPart.get(id) || { avgMonthly: 0, forecastNext: 0, suggested: 0 };
 }
 
 function filteredSpareParts() {
   const q = (document.getElementById("sparePartSearch")?.value || "").toLowerCase();
   const lowOnly = document.getElementById("sparePartLowStockFilter")?.checked;
+  const reorderOnly = document.getElementById("sparePartReorderFilter")?.checked;
   return (state.spareParts || []).filter((p) => {
     if (state.activeBranchId && p.branch_id !== state.activeBranchId) return false;
     if (lowOnly && p.quantity_in_stock > p.min_stock_level) return false;
+    if (reorderOnly && forecastFor(p.id).suggested <= 0) return false;
     return (p.part_name || "").toLowerCase().includes(q) ||
       (p.part_number || "").toLowerCase().includes(q) ||
       (p.barcode || "").toLowerCase().includes(q) ||
@@ -52,13 +87,20 @@ export function renderSpareParts() {
       ? `<span class="badge badge-amber">${p.quantity_in_stock} low</span>`
       : `<span class="badge badge-green">${p.quantity_in_stock}</span>`;
 
-  tbody.innerHTML = rows.length ? rows.map((p) => `
+  tbody.innerHTML = rows.length ? rows.map((p) => {
+    const f = forecastFor(p.id);
+    const reorderBadge = f.suggested > 0
+      ? `<span class="badge badge-amber">+${f.suggested}</span>`
+      : `<span class="badge badge-green">OK</span>`;
+    return `
     <tr>
       <td><strong>${escapeHtml(p.part_name)}</strong><div class="text-muted">${escapeHtml(p.part_number)}${p.barcode ? " · " + escapeHtml(p.barcode) : ""}</div></td>
       <td>${escapeHtml(p.category || "—")}</td>
       <td>${escapeHtml(p.suppliers?.company_name || "—")}</td>
       <td>${money(p.selling_price)}</td>
       <td>${stockBadge(p)}</td>
+      <td>${f.avgMonthly.toFixed(1)}</td>
+      <td>${reorderBadge}</td>
       <td>
         <div class="button-row" style="flex-wrap:nowrap;">
           <button class="btn btn-outline btn-sm btn-icon" title="Edit" onclick="SpareParts.edit('${p.id}')"><span data-lucide="pencil"></span></button>
@@ -66,7 +108,8 @@ export function renderSpareParts() {
           <button class="btn btn-red btn-sm btn-icon" title="Delete" onclick="SpareParts.remove('${p.id}')"><span data-lucide="trash-2"></span></button>
         </div>
       </td>
-    </tr>`).join("") : emptyState("No spare parts match your search.", 6);
+    </tr>`;
+  }).join("") : emptyState("No spare parts match your search.", 8);
 
   cards.innerHTML = rows.map((p) => `
     <div class="record-card">
@@ -90,6 +133,7 @@ let editingId = null;
 export function initSpareParts() {
   document.getElementById("sparePartSearch").addEventListener("input", debounce(renderSpareParts, 200));
   document.getElementById("sparePartLowStockFilter").addEventListener("change", renderSpareParts);
+  document.getElementById("sparePartReorderFilter")?.addEventListener("change", renderSpareParts);
   document.getElementById("btnNewSparePart").addEventListener("click", openNew);
   document.getElementById("sparePartForm").addEventListener("submit", save);
   document.getElementById("stockMovementForm").addEventListener("submit", submitMovement);

@@ -59,7 +59,7 @@ function computeLiveReminders() {
   if (notifyRules.notify_low_stock_parts) {
     (state.spareParts || []).forEach((p) => {
       if (p.status === "active" && p.quantity_in_stock <= p.min_stock_level) {
-        reminders.push({ type: "low_stock_part", title: "Low stock — spare part", message: `${escapeHtml(p.part_name)} — only ${p.quantity_in_stock} left`, panel: "spareparts" });
+        reminders.push({ type: "low_stock_part", title: "Low stock — spare part", message: `${escapeHtml(p.part_name)} — only ${p.quantity_in_stock} left (reorder suggested)`, panel: "spareparts" });
       }
     });
   }

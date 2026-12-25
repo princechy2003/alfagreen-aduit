@@ -18,26 +18,33 @@
 - Cache app shell; never cache `/api/` or `/uploads/`.
 - Result: installable from browser; Android APK wrapper (Capacitor) built.
 
-### Phase 2 — Complete React client migration
+### Phase 2 (DONE) — Spare-parts reorder alerts and demand forecast
+- Load `spare_part_transactions` for the last 90 days and compute average monthly usage per part.
+- Forecast next month demand and suggested reorder quantity (forecast + min stock - current stock).
+- Show "Use/mo" and "Reorder" columns in the spare parts table; add "Reorder needed only" filter.
+- Highlight low-stock notifications with a reorder hint.
+
+### Phase 6 — Complete React client migration
 - Replace placeholder pages in `client/src/pages` with real modules ported from `public/js`.
 - Switch data layer to `client/src/api.js` (already wired).
 - Build with Vite; deploy `client/dist` instead of `public/`.
 
-### Phase 3 — Offline + sync
+### Phase 3 — Push notifications (planned)
+- Browser push via VAPID + service worker push handler.
+- Server endpoints to subscribe and send alerts for follow-ups, low stock, pending RC.
+- Needs `web-push` dependency and a push_subscriptions table.
+
+### Phase 4 — Offline + sync
 - Cache last-read lists in IndexedDB.
 - Queue writes when offline; replay on reconnect.
 - Show offline banner.
-
-### Phase 4 — Push notifications
-- Web Push for follow-ups, low stock, RC pending.
-- Requires service worker push handler and VAPID keys on server.
 
 ### Phase 5 — Native polish
 - Camera for document capture, barcode scan for chassis.
 - Biometric login on APK.
 
 ## Top requirement implemented now
-Phase 1 (PWA) — see files above. APK built: `AlfaGreenERP.apk` (debug, WebView -> production URL).
+Phase 2 (spare-parts reorder alerts and demand forecast) — see files above. APK rebuilt not needed (web change); deploy updates live site.
 
 ## APK build
 - Project: `mobile/` (Capacitor).
