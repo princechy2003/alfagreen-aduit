@@ -31,6 +31,7 @@ import { loadSpareParts, initSpareParts, renderSpareParts } from "./spareParts.j
 import { loadServiceJobs, initServiceCenter, renderServiceJobs, setSparePartsReloader } from "./serviceCenter.js";
 import { loadAccounting, initAccounting, renderAccounting } from "./accounting.js";
 import { initSessionTimeout } from "./sessionTimeout.js";
+import { subscribeToPush } from "./push.js";
 
 async function loadAll() {
   await loadBranches();
@@ -112,6 +113,8 @@ async function onAuthenticated() {
   showPanel(activePanelIsPermitted() ? "dashboard" : "dashboard");
   refreshIcons();
   initSessionTimeout();
+  // Best-effort browser push subscription (no-op if not supported / not permitted).
+  try { subscribeToPush(); } catch (e) { /* ignore */ }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

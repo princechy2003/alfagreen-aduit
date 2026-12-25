@@ -21,7 +21,13 @@ export async function api(path, options = {}) {
     payload = JSON.stringify(body);
   }
 
-  const response = await fetch(path, {
+  const base =
+    (typeof window !== "undefined" && window.__SERVER_URL__) ||
+    import.meta.env.VITE_API_URL ||
+    "";
+  const url = base ? `${base.replace(/\/$/, "")}${path}` : path;
+
+  const response = await fetch(url, {
     method,
     headers: requestHeaders,
     body: payload,

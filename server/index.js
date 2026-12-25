@@ -13,9 +13,21 @@ const {
 } = require('./access');
 const { signToken, verifyPassword } = require('./auth');
 const bcrypt = require('bcryptjs');
+const webpush = require('web-push');
 
 const app = express();
 const PORT = process.env.PORT || 4000;
+
+// ---- Web Push (VAPID) config ----
+try {
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    webpush.setVapidDetails(
+      process.env.VAPID_SUBJECT || 'mailto:admin@alfagreen.com',
+      process.env.VAPID_PUBLIC_KEY,
+      process.env.VAPID_PRIVATE_KEY
+    );
+  }
+} catch (e) { console.error('VAPID config error:', e && e.message); }
 
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -313,6 +325,141 @@ app.post('/api/log-activity', authenticate, requireActiveAccess, async (req, res
       [id, req.userId, req.user?.email || null, action || 'unknown', entity_type || 'unknown', entity_id ?? null, description ?? null, ip ?? null]);
     res.json({ ok: true });
   } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---- Push notifications (Web Push) ----
+app.get('/api/push/vapid-public-key', (req, res) => {
+  res.json({ publicKey: process.env.VAPID_PUBLIC_KEY || null });
+});
+
+app.post('/api/push/subscribe', authenticate, requireActiveAccess, async (req, res) => {
+  try {
+    const { endpoint, keys, userAgent } = req.body || {};
+    const p256dh = keys?.p256dh || req.body?.p256dh;
+    const auth = keys?.auth || req.body?.auth;
+    if (!endpoint || !p256dh || !auth) {
+      return res.status(400).json({ error: 'endpoint and keys (p256dh, auth) are required' });
+    }
+    const id = 'push_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    // Upsert by endpoint
+    const existing = await query('SELECT id FROM push_subscriptions WHERE endpoint = ? LIMIT 1', [endpoint]);
+    if (existing.length) {
+      await run('UPDATE push_subscriptions SET user_id = ?, p256dh = ?, auth = ?, user_agent = ?, updated_at = NOW() WHERE endpoint = ?',
+        [req.userId, p256dh, auth, userAgent || null, endpoint]);
+    } else {
+      await run('INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, user_agent) VALUES (?,?,?,?,?,?)',
+        [id, req.userId, endpoint, p256dh, auth, userAgent || null]);
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('push subscribe err', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/push/unsubscribe', authenticate, requireActiveAccess, async (req, res) => {
+  try {
+    const { endpoint } = req.body || {};
+    if (!endpoint) return res.status(400).json({ error: 'endpoint required' });
+    await run('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?', [endpoint, req.userId]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+async function sendPushToSubscriptions(subs, payload) {
+  let sent = 0, failed = 0;
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify(payload)
+      );
+      sent++;
+    } catch (err) {
+      failed++;
+      if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+        try { await run('DELETE FROM push_subscriptions WHERE id = ?', [s.id]); } catch {}
+      }
+    }
+  }
+  return { sent, failed };
+}
+
+app.post('/api/push/send', authenticate, requirePermission('settings'), async (req, res) => {
+  try {
+    const { title, message, url, type } = req.body || {};
+    const subs = await query('SELECT * FROM push_subscriptions');
+    const result = await sendPushToSubscriptions(subs, {
+      title: title || 'Alfa Green',
+      body: message || '',
+      url: url || '/',
+      type: type || 'general',
+    });
+    res.json({ ok: true, ...result, total: subs.length });
+  } catch (err) {
+    console.error('push send err', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/push/send-alerts', authenticate, requirePermission('settings'), async (req, res) => {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const allSubs = await query('SELECT * FROM push_subscriptions');
+    const results = [];
+
+    // Follow-ups due (today or overdue)
+    const followups = await query(
+      "SELECT i.id, c.full_name FROM inquiries i LEFT JOIN customers c ON c.id = i.customer_id WHERE i.status = 'open' AND i.follow_up_done = 0 AND i.follow_up_date IS NOT NULL AND i.follow_up_date <= ?",
+      [today]
+    );
+    if (followups.length) {
+      const r = await sendPushToSubscriptions(allSubs, {
+        title: 'Follow-ups due',
+        body: `${followups.length} follow-up(s) due today or overdue`,
+        url: '/', type: 'follow_up',
+      });
+      results.push({ type: 'follow_up', count: followups.length, ...r });
+    }
+
+    // Low stock — available units per model below threshold
+    const thresholdRow = await query("SELECT value FROM settings WHERE `key` = 'low_stock_threshold' LIMIT 1");
+    const threshold = Number((thresholdRow[0] && thresholdRow[0].value) || 3);
+    const vehicles = await query("SELECT model FROM vehicles WHERE status = 'available'");
+    const counts = {};
+    vehicles.forEach((v) => { counts[v.model] = (counts[v.model] || 0) + 1; });
+    const lowModels = Object.keys(counts).filter((m) => counts[m] <= threshold);
+    if (lowModels.length) {
+      const r = await sendPushToSubscriptions(allSubs, {
+        title: 'Low stock',
+        body: `${lowModels.length} model(s) at or below stock threshold`,
+        url: '/', type: 'low_stock',
+      });
+      results.push({ type: 'low_stock', count: lowModels.length, ...r });
+    }
+
+    // Pending RC older than 14 days
+    const pendingRc = await query(
+      "SELECT rc.id FROM rc_records rc WHERE rc.rc_status = 'pending' AND rc.created_at < ?",
+      [cutoff + ' 00:00:00']
+    );
+    if (pendingRc.length) {
+      const r = await sendPushToSubscriptions(allSubs, {
+        title: 'Pending RC',
+        body: `${pendingRc.length} RC registration(s) pending too long`,
+        url: '/', type: 'rc_pending',
+      });
+      results.push({ type: 'rc_pending', count: pendingRc.length, ...r });
+    }
+
+    res.json({ ok: true, results });
+  } catch (err) {
+    console.error('push send-alerts err', err);
     res.status(500).json({ error: err.message });
   }
 });
