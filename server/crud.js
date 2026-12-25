@@ -11,6 +11,7 @@ const ALLOWED = new Set([
   'chart_of_accounts', 'journal_entries', 'journal_entry_lines', 'accounting_closings',
   'inventory_transfers', 'spare_parts', 'spare_part_transactions', 'service_jobs', 'service_job_parts',
   'receipts', 'notifications', 'customer_documents', 'backup_history', 'doc_counters',
+  'push_subscriptions',
   'v_ledger', 'v_cash_book', 'v_bank_book', 'v_vehicle_movement', 'v_daily_sales', 'v_monthly_sales',
   'v_stock_summary', 'v_inquiry_summary', 'v_top_models', 'v_salesperson_ranking', 'v_conversion_funnel',
 ]);
@@ -92,6 +93,7 @@ const BRANCH_REFS = {
 const TABLE_RULES = {
   user_profiles: {},
   notifications: {},
+  push_subscriptions: { readPerm: 'settings', writePerm: 'settings' },
   branches: { readPerm: null, writePerm: 'branches' },
   roles: { readPerm: null, writePerm: OWNER_ONLY, ownerMessage: 'only the Owner can manage roles' },
   permissions: { readPerm: null, writePerm: OWNER_ONLY, ownerMessage: 'only the Owner can manage permissions' },
