@@ -1,36 +1,49 @@
-const CACHE = "ag-erp-shell-v1";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+const CACHE = "ag-erp-v2";
+const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/css/style.css"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).catch(() => {}));
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))
     )
   );
   self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  const url = new URL(req.url);
-  // Never cache API or uploads; always network.
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/")) return;
-  if (req.method !== "GET") return;
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+
+  // Never cache API calls or uploads.
+  if (url.origin === self.location.origin &&
+      (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/"))) {
+    return;
+  }
+
+  // Navigations: try network, fall back to cached shell.
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).catch(() => caches.match("/index.html")));
+    return;
+  }
+
+  // Other GETs: cache first, then network (store successful same-origin responses).
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const net = fetch(req).then((res) => {
-        if (res && res.status === 200 && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response && response.status === 200 && url.origin === self.location.origin) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
         }
-        return res;
+        return response;
       }).catch(() => cached);
-      return cached || net;
     })
   );
 });
