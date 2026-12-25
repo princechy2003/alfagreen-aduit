@@ -6,6 +6,7 @@ const multer = require('multer');
 const { authenticate } = require('./auth');
 const { handleQuery, handleRpc } = require('./crud');
 const { query, run } = require('./db');
+const { ensureSchema } = require('./init-schema');
 const {
   requireActiveAccess, requirePermission, requireRole, hasPermission,
   permissionDenied, branchDenied, loadUserAccess, toPublicProfile,
@@ -35,10 +36,11 @@ const upload = multer({ storage: multer.memoryStorage() });
 // ---- Config ----
 app.get('/api/health', async (req, res) => {
   try {
-    await query('SELECT 1');
-    res.json({ ok: true, db: 'connected' });
+    const rows = await query('SELECT DATABASE() AS db_name');
+    const tables = await query("SHOW TABLES LIKE 'users'");
+    res.json({ ok: true, db: 'connected', database: rows[0].db_name, hasUsers: tables.length > 0, dir: __dirname });
   } catch (err) {
-    res.status(500).json({ ok: false, db: 'error', error: err.message });
+    res.status(500).json({ ok: false, db: 'error', error: err.message, dir: __dirname });
   }
 });
 
@@ -326,6 +328,9 @@ if (require.main === module) {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Alfa Green server running on port ${PORT}`);
   });
+  ensureSchema()
+    .then((r) => console.log('Schema check:', JSON.stringify(r)))
+    .catch((e) => console.error('Schema check failed:', e && e.message ? e.message : e));
 }
 
 module.exports = app;
