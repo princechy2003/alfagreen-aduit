@@ -109,6 +109,8 @@ export function initVehicles() {
   document.getElementById("vehicleStatusFilter").addEventListener("change", renderVehicles);
   document.getElementById("vehicleBranchFilter").addEventListener("change", renderVehicles);
   document.getElementById("vehicleBranch").disabled = true;
+  document.getElementById("vehicleChassis").readOnly = !isOwner();
+  document.getElementById("vehiclePurchasePrice").disabled = !isOwner();
   document.getElementById("vehicleStatus").disabled = true;
   for (const key of ["btnNewVehicle","btnImportVehicles"]) {
     document.getElementById(key).style.display = isOwner() ? "" : "none";
@@ -183,6 +185,7 @@ async function save(e) {
     };
 
     btn.disabled = true;
+    if (!isOwner()) { delete payload.purchase_price; delete payload.chassis_number; }
     const { error } = id
       ? await sb.from("vehicles").update(payload).eq("id", id)
       : await sb.from("vehicles").insert(payload);

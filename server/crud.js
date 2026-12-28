@@ -640,6 +640,9 @@ async function fetchRows(req, table, selectStr, filters, order, limit, depth = 0
       for (const r of rows) r[n.alias] = groups.get(r.id) || [];
     }
   }
+  if (table === 'vehicles' && !req.access.isOwner) {
+    for (const row of rows) delete row.purchase_price;
+  }
   return rows;
 }
 
@@ -722,6 +725,9 @@ async function handleQuery(req, res) {
             row.status = 'available';
           }
         } else if (op === 'update') {
+          if (!access.isOwner && Object.keys(update).some(k => ['purchase_price','chassis_number'].includes(k.trim().toLowerCase()))) {
+            throw new HttpError(403, 'Only the owner can change chassis or acquisition cost');
+          }
           if (Object.keys(update).some(k => ['id','branch_id','branch_name'].includes(k.trim().toLowerCase()))
               || (update.status && !['available','reserved','returned'].includes(update.status))) {
             throw new HttpError(403, 'Use stock dispatch to move vehicles');

@@ -1,3 +1,4 @@
+import { renderImports } from "./imports.js";
 // ═══════════════════════════════════════════════════════════════════
 //  MAIN — application entry point. Wires modules together, loads
 //  data once authenticated, and lazily refreshes the active panel.
@@ -91,12 +92,12 @@ async function onAuthenticated() {
 
   // Switching the active branch re-renders every branch-aware view in place.
   window.addEventListener("branchChanged", () => {
-    renderDashboard(); renderTransfers(); renderVehicles(); renderSales(); renderExpenses();
+    renderDashboard(); renderImports(); renderTransfers(); renderVehicles(); renderSales(); renderExpenses();
     renderEmployees(); renderPurchases(); renderReports(); renderInquiries();
     renderSpareParts(); renderServiceJobs(); renderAccounting();
   });
 
-  onPanelShow("dashboard", renderDashboard);
+  onPanelShow("dashboard", () => { renderDashboard(); renderImports(); });
   onPanelShow("branches", renderBranches);
   onPanelShow("vehicles", renderVehicles);
   onPanelShow("transfers", loadTransfers);

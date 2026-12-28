@@ -173,6 +173,24 @@ app.get('/api/storage/public-url', authenticate, requireActiveAccess, (req, res)
 });
 
 const { move, HQ } = require('./dispatch');
+const imports = require('./imports');
+app.post('/api/imports', authenticate, requireRole('Owner'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (body.action === 'preview') return res.json(imports.calculate(body));
+    if (body.action === 'post') return res.json(await imports.post(require('./db').pool,req.userId,body));
+    if (body.action !== 'list') return res.status(400).json({error:'Unknown import action'});
+    const shipments = await query(`SELECT s.*, u.chassis, u.invoice_value, u.landed AS unit_cost, v.model, v.status, v.branch_name
+      FROM (SELECT * FROM import_shipments ORDER BY created_at DESC,id DESC LIMIT 20) s
+      JOIN import_units u ON u.shipment_id=s.id JOIN vehicles v ON v.id=u.vehicle_id
+      ORDER BY s.created_at DESC,s.id DESC,u.chassis`);
+    res.json({shipments});
+  } catch(e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({error:'Duplicate batch, supplier invoice or chassis. Check shipment history.'});
+    if (!e.httpStatus) console.error('Import error',e.code);
+    res.status(e.httpStatus || 500).json({error:e.httpStatus ? e.message : 'Imports unavailable. Check database setup.'});
+  }
+});
 app.post('/api/stock-move', authenticate, requirePermission('stock'), async (req, res) => {
   try {
     res.json(await move(require('./db').pool, req));
@@ -319,6 +337,7 @@ app.post('/api/create-backup', authenticate, requireRole('Owner', 'Admin'), requ
       return branchDenied(res, 'full backup is only available to users with access to all branches');
     }
     const tables = ['branches','roles','permissions','role_permissions','suppliers','employees','user_profiles','customers','vehicles','purchases','purchase_items','sales','payments','payment_history','expenses','expense_categories','service_jobs','service_job_parts','spare_parts','rc_records','inquiries','customer_documents','inventory_transfers','settings','activity_logs'];
+    if (req.access.isOwner) tables.push('import_shipments','import_units');
     const backup = {};
     for (const t of tables) {
       backup[t] = await query(`SELECT * FROM ${t}`);
