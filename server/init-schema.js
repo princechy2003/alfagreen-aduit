@@ -42,6 +42,13 @@ function splitSql(text) {
 
 async function ensureSchema() {
   const database = dbSettings(true).database;
+  if (process.env.NODE_ENV === 'production') {
+    const production = await mysql.createConnection(dbSettings(true));
+    try {
+      await require('./upgrade').upgrade(production,splitSql);
+      return { upgraded:true };
+    } finally { await production.end(); }
+  }
   let conn;
   try {
     conn = await mysql.createConnection(dbSettings(true));
@@ -59,7 +66,8 @@ async function ensureSchema() {
   try {
     const [existing] = await conn.query("SHOW TABLES LIKE 'users'");
     if (existing.length) {
-      return { imported: false, database, reason: 'users table exists' };
+      await require('./upgrade').upgrade(conn,splitSql);
+      return { upgraded:true };
     }
 
     const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
@@ -70,6 +78,7 @@ async function ensureSchema() {
       await conn.query(stmt);
       ran += 1;
     }
+    await require('./upgrade').upgrade(conn,splitSql);
     return { imported: true, database, statements: ran };
   } finally {
     if (conn) await conn.end();

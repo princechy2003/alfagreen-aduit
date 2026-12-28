@@ -46,14 +46,14 @@ if (fs.existsSync(publicDir)) app.use(express.static(publicDir));
 const upload = multer({ storage: multer.memoryStorage() });
 
 // ---- Config ----
-app.get('/api/health', async (req, res) => {
+let migration;
+app.get('/api/health', async (req,res) => {
+  res.set('Cache-Control','no-store');
   try {
-    const rows = await query('SELECT DATABASE() AS db_name');
-    const tables = await query("SHOW TABLES LIKE 'users'");
-    res.json({ ok: true, db: 'connected', database: rows[0].db_name, hasUsers: tables.length > 0, dir: __dirname });
-  } catch (err) {
-    res.status(500).json({ ok: false, db: 'error', error: err.message, dir: __dirname });
-  }
+    if (!migration || !await migration) return res.status(503).json({ok:false,stage:'schema'});
+    await query('SELECT v.id FROM vehicles v JOIN import_units i ON i.vehicle_id=v.id JOIN dealer_units d ON d.vehicle_id=v.id LIMIT 0');
+    res.json({ok:true,release:'dealer-1'});
+  } catch { res.status(503).json({ok:false,stage:'database'}); }
 });
 
 app.get('/api/config', (req, res) => {
@@ -68,6 +68,11 @@ app.get('/api/config', (req, res) => {
       currencySymbol: 'Rs. ',
     },
   });
+});
+
+app.use('/api', async (req,res,next) => {
+  if (migration && !await migration) return res.status(503).json({error:'Database upgrade pending. Contact the administrator.'});
+  next();
 });
 
 // ---- Auth ----
@@ -507,12 +512,11 @@ app.get('*', (req, res) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Alfa Green server running on port ${PORT}`);
+  migration = ensureSchema().then(() => true).catch(e => {
+    console.error('Schema check failed:',e.code || e.message);
+    return false;
   });
-  ensureSchema()
-    .then((r) => console.log('Schema check:', JSON.stringify(r)))
-    .catch((e) => console.error('Schema check failed:', e && e.message ? e.message : e));
+  app.listen(PORT, '0.0.0.0', () => console.log('Alfa Green listening'));
 }
 
 module.exports = app;
