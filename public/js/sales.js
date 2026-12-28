@@ -76,7 +76,6 @@ export function renderSales() {
       <td>
         <div class="button-row">
           <button class="btn btn-outline btn-sm" onclick="Sales.print('${s.id}')">Invoice</button>
-          <button class="btn btn-red btn-sm" onclick="Sales.remove('${s.id}')">Void</button>
         </div>
       </td>
     </tr>`).join("") : emptyState("No sales recorded yet.", 7);
@@ -95,7 +94,6 @@ export function renderSales() {
       </div>
       <div class="card-actions">
         <button class="btn btn-outline btn-sm" onclick="Sales.print('${s.id}')">Invoice</button>
-        <button class="btn btn-red btn-sm" onclick="Sales.remove('${s.id}')">Void</button>
       </div>
     </div>`).join("");
 
@@ -115,7 +113,7 @@ export function initSales() {
   // Live-filter the chassis-number dropdown as the admin types.
   document.getElementById("saleVehicleSearch").addEventListener("input", debounce((e) => {
     const q = e.target.value.trim().toLowerCase();
-    const available = state.vehicles.filter((v) => v.status === "available");
+    const available = state.vehicles.filter((v) => v.status === "available" && v.branch_id !== "central_warehouse");
     const matches = q ? available.filter((v) => v.chassis_number.toLowerCase().includes(q)) : available;
     fillVehicleOptionsByChassis(matches, matches.length ? "Select chassis number" : "No matching vehicle in stock");
     if (matches.length === 1) {
@@ -142,7 +140,7 @@ export function openNewFromInquiry(inquiry) {
 
 function openNew() {
   document.getElementById("saleForm").reset();
-  const availableVehicles = state.vehicles.filter((v) => v.status === "available");
+  const availableVehicles = state.vehicles.filter((v) => v.status === "available" && v.branch_id !== "central_warehouse");
   if (!availableVehicles.length) {
     toast("No vehicles are currently available to sell.", "err");
     return;
@@ -215,7 +213,7 @@ async function save(e) {
       sale_date: document.getElementById("saleDate").value || todayISO(),
       branch_id: soldVehicle?.branch_id || state.activeBranchId || null,
     };
-    const { error } = await sb.from("sales").insert(payload);
+    const { error } = await sb.functions.invoke("create-sale", { body: payload });
     if (error) {
       if (error.message?.includes("not available for sale")) throw new Error("That vehicle was just sold or reserved by someone else — pick another unit.");
       throw error;
@@ -234,14 +232,6 @@ async function save(e) {
 // Injected from main.js to avoid a circular import with vehicles.js.
 let reloadVehiclesRef = null;
 export function setVehicleReloader(fn) { reloadVehiclesRef = fn; }
-
-async function remove(id) {
-  if (!confirm("Void this sale? The vehicle will return to Available stock and its RC record will be removed. This cannot be undone.")) return;
-  const { error } = await sb.from("sales").delete().eq("id", id);
-  if (error) return toast(error.message, "err");
-  toast("Sale voided — vehicle returned to stock");
-  await Promise.all([loadSales(), reloadVehiclesRef?.()]);
-}
 
 function exportSales() {
   downloadCSV(
@@ -280,4 +270,4 @@ async function printInvoice(id) {
   window.print();
 }
 
-window.Sales = { remove, print: printInvoice };
+window.Sales = { print: printInvoice };

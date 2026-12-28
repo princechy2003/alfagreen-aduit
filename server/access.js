@@ -63,6 +63,7 @@ async function loadUserAccess(user) {
   const unrestrictedRole = access.roleName === 'Owner' || access.roleName === 'Admin';
   access.unrestrictedBranch = unrestrictedRole || !profile.branch_id;
   access.branchId = access.unrestrictedBranch ? null : profile.branch_id;
+  if (access.roleId === 'branch_mgr' && !access.branchId) access.suspended = true;
   return access;
 }
 

@@ -1,18 +1,11 @@
-// ═══════════════════════════════════════════════════════════════════
-//  STOCK TRANSFERS — Phase 3, Module 2 (Central Inventory)
-//  Requesting locks the vehicle (status -> in_transit) via a DB
-//  trigger; approving/receiving/rejecting also happen entirely in the
-//  database (see fn_transfer_status_change in schema_phase3_round1.sql)
-//  so the vehicle's branch and status can never drift out of sync
-//  with the transfer record, even if two people act on it at once.
-// ═══════════════════════════════════════════════════════════════════
+// Central dispatch and destination receipt. The server validates custody.
 import { sb } from "./supabaseClient.js";
 import { state, setCache } from "./state.js";
 import {
   toast, openModal, closeModal, escapeHtml, formatDateTime,
   loadingRow, emptyState, refreshIcons,
 } from "./utils.js";
-import { currentUserLabel } from "./rbac.js";
+import { access, isOwner } from "./rbac.js";
 
 const STATUS_BADGE = {
   pending: "badge-amber", approved: "badge-blue", in_transit: "badge-teal",
@@ -34,7 +27,8 @@ export async function loadTransfers() {
 
 function filteredTransfers() {
   return (state.transfers || []).filter((t) => {
-    if (activeTab === "open") return ["pending", "approved"].includes(t.status);
+    if (state.activeBranchId && ![t.from_branch_id,t.to_branch_id].includes(state.activeBranchId)) return false;
+    if (activeTab === "open") return ["pending", "approved", "in_transit"].includes(t.status);
     if (activeTab === "all") return true;
     return t.status === activeTab;
   });
@@ -47,12 +41,9 @@ export function renderTransfers() {
   if (!tbody) return;
 
   const actionsFor = (t) => {
-    if (t.status === "pending") {
-      return `<button class="btn btn-green btn-sm" onclick="Transfers.approve('${t.id}')">Approve</button>
-              <button class="btn btn-outline btn-sm" onclick="Transfers.reject('${t.id}')">Reject</button>`;
-    }
-    if (t.status === "approved") {
-      return `<button class="btn btn-teal btn-sm" onclick="Transfers.receive('${t.id}')">Confirm received</button>`;
+    if (t.status === "in_transit" && t.from_branch_id === "central_warehouse" &&
+        access.role?.id === "branch_mgr" && access.profile?.branch_id === t.to_branch_id) {
+      return `<button class="btn btn-teal btn-sm" data-receive="${escapeHtml(t.id)}">Confirm received</button>`;
     }
     return "";
   };
@@ -74,12 +65,15 @@ export function renderTransfers() {
         <div><div class="record-card-title">${escapeHtml(t.vehicles?.model || "")}</div><div class="record-card-subtitle">${escapeHtml(t.from?.name || "")} → ${escapeHtml(t.to?.name || "")}</div></div>
         <span class="badge ${STATUS_BADGE[t.status] || "badge-gray"}">${t.status.replace("_", " ")}</span>
       </div>
-      <div class="record-copy">${formatDateTime(t.created_at)}</div>
+      <div class="record-copy">${escapeHtml(t.vehicles?.chassis_number || "")} · ${formatDateTime(t.created_at)}</div>
       <div class="card-actions">${actionsFor(t)}
         <button class="btn btn-outline btn-sm" onclick="Transfers.viewHistory('${t.vehicle_id}')">History</button>
       </div>
     </div>`).join("");
 
+  for (const button of document.querySelectorAll("[data-receive]")) {
+    button.onclick = () => receive(button.dataset.receive);
+  }
   refreshIcons();
 }
 
@@ -99,6 +93,7 @@ function requestFor(vehicleId) {
   const v = state.vehicles.find((x) => x.id === vehicleId);
   if (!v) return;
   if (v.status !== "available") return toast("Only available vehicles can be transferred", "err");
+  if (!isOwner() || v.branch_id !== "central_warehouse") return toast("Dispatch from central stock only", "err");
   if (!v.branch_id) return toast("This vehicle has no branch set — edit it first", "err");
 
   document.getElementById("transferVehicleId").value = v.id;
@@ -121,15 +116,12 @@ async function submitRequest() {
   const btn = document.getElementById("btnConfirmTransferRequest");
   btn.disabled = true;
   try {
-    const { error } = await sb.from("inventory_transfers").insert({
-      vehicle_id: vehicleId,
-      from_branch_id: v.branch_id,
-      to_branch_id: toBranchId,
-      notes: document.getElementById("transferNotes").value.trim(),
-      requested_by_name: currentUserLabel(),
-    });
+    const { error } = await sb.functions.invoke("stock-move", { body: {
+      action: "dispatch", id: vehicleId, destination: toBranchId,
+      notes: document.getElementById("transferNotes").value.trim()
+    }});
     if (error) throw error;
-    toast("Transfer requested — vehicle locked until it's received");
+    toast("Dispatched — vehicle locked until it's received");
     closeModal("modal-transfer-request");
     await Promise.all([loadTransfers(), reloadVehicles?.()]);
   } catch (err) {
@@ -139,27 +131,11 @@ async function submitRequest() {
   }
 }
 
-async function approve(id) {
-  if (!confirm("Approve this transfer?")) return;
-  const { error } = await sb.from("inventory_transfers").update({ status: "approved" }).eq("id", id);
-  if (error) return toast(error.message, "err");
-  toast("Transfer approved — awaiting receiving confirmation");
-  await loadTransfers();
-}
-
 async function receive(id) {
   if (!confirm("Confirm this vehicle has arrived? It will be marked available at the destination branch.")) return;
-  const { error } = await sb.from("inventory_transfers").update({ status: "received" }).eq("id", id);
+  const { error } = await sb.functions.invoke("stock-move", { body: { action: "receive", id } });
   if (error) return toast(error.message, "err");
   toast("Transfer complete — vehicle is now available at its new branch");
-  await Promise.all([loadTransfers(), reloadVehicles?.()]);
-}
-
-async function reject(id) {
-  if (!confirm("Reject this transfer request? The vehicle stays at its current branch.")) return;
-  const { error } = await sb.from("inventory_transfers").update({ status: "rejected" }).eq("id", id);
-  if (error) return toast(error.message, "err");
-  toast("Transfer rejected");
   await Promise.all([loadTransfers(), reloadVehicles?.()]);
 }
 
@@ -184,4 +160,4 @@ async function viewHistory(vehicleId) {
 let reloadVehicles = null;
 export function setVehiclesReloader(fn) { reloadVehicles = fn; }
 
-window.Transfers = { requestFor, approve, receive, reject, viewHistory };
+window.Transfers = { requestFor, receive, viewHistory };

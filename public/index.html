@@ -65,7 +65,7 @@
         <button type="submit" class="btn btn-green btn-full" id="authSubmit">Sign in</button>
       </form>
 
-      <p class="auth-note">Phase 1 is single-admin. New accounts are created directly from the Supabase dashboard, not from this screen.</p>
+      <p class="auth-note">Ask your administrator for an individual showroom account.</p>
     </div>
   </div>
 </div>
@@ -259,7 +259,7 @@
           <div class="button-row">
             <button class="btn-export" id="btnExportVehicles"><span data-lucide="download"></span> Export CSV</button>
             <button class="btn btn-outline" id="btnImportVehicles"><span data-lucide="upload"></span> Import Excel</button>
-            <button class="btn btn-green" id="btnNewVehicle"><span data-lucide="plus"></span> New vehicle</button>
+            <button class="btn btn-green" id="btnNewVehicle"><span data-lucide="plus"></span> Register central stock</button>
           </div>
         </div>
         <div class="filter-bar">
@@ -288,7 +288,7 @@
       <!-- ── STOCK TRANSFERS ── -->
       <section class="panel" id="panel-transfers">
         <div class="sec-header">
-          <div><h2>Stock Transfers</h2><p>Inter-branch vehicle transfers — request, approve, receive.</p></div>
+          <div><h2>Stock Transfers</h2><p>The owner dispatches central stock. The destination manager confirms the chassis on arrival.</p></div>
         </div>
         <div class="tab-bar" id="transferTabs">
           <div class="tab-item active" data-tab="open">Open</div>
@@ -934,7 +934,7 @@
 </div>
 <div class="modal-overlay" id="modal-transfer-request">
   <div class="modal-box" style="width:min(460px,100%);">
-    <div class="modal-title">Request stock transfer</div>
+    <div class="modal-title">Dispatch from central warehouse</div>
     <input type="hidden" id="transferVehicleId">
     <p class="text-muted" id="transferVehicleLabel" style="margin-bottom:14px;"></p>
     <div class="field">
@@ -948,7 +948,7 @@
     <div class="field"><label>Notes</label><textarea id="transferNotes" placeholder="Reason for the transfer, optional"></textarea></div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" onclick="closeModal('modal-transfer-request')">Cancel</button>
-      <button type="button" class="btn btn-green" id="btnConfirmTransferRequest">Request transfer</button>
+      <button type="button" class="btn btn-green" id="btnConfirmTransferRequest">Dispatch vehicle</button>
     </div>
   </div>
 </div>

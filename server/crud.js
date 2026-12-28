@@ -708,6 +708,33 @@ async function handleQuery(req, res) {
     const permErr = permissionError(req, table, op, update || insert || upsert || null, filters, selfProfileSelect);
     if (permErr) return res.status(permErr.status).json({ error: permErr.error });
 
+    if (op !== 'select') {
+      if (['inventory_transfers','v_vehicle_movement','sales'].includes(table)) {
+        throw new HttpError(403, 'Use the dedicated stock or sale workflow');
+      }
+      if (table === 'vehicles') {
+        if (op === 'insert') {
+          if (!access.isOwner) throw new HttpError(403, 'Only the owner can register imported stock');
+          for (const row of asArray(insert)) {
+            if (!row || (row.status && row.status !== 'available')) throw new HttpError(400, 'Invalid new vehicle');
+            row.branch_id = require('./dispatch').HQ;
+            row.branch_name = null;
+            row.status = 'available';
+          }
+        } else if (op === 'update') {
+          if (Object.keys(update).some(k => ['id','branch_id','branch_name'].includes(k.trim().toLowerCase()))
+              || (update.status && !['available','reserved','returned'].includes(update.status))) {
+            throw new HttpError(403, 'Use stock dispatch to move vehicles');
+          }
+          if (!filters?.some(f => f.col === 'id' && f.op === 'eq')) throw new HttpError(400, 'Select one vehicle');
+          if (Object.keys(update).some(k => k.trim().toLowerCase() === 'status' && k !== 'status')) {
+            throw new HttpError(400, 'Invalid status field');
+          }
+          filters.push({ col:'status', op:'in', val:['available','reserved','returned'] });
+        } else throw new HttpError(403, 'Vehicle deletion and upsert are disabled');
+      }
+    }
+
     let scope = null;
     if (op !== 'insert') scope = resolveTableScope(req, table, op);
     checkExplicitBranchFilters(filters, access);
@@ -765,8 +792,9 @@ async function handleQuery(req, res) {
 
       const keys = Object.keys(obj);
       const sets = keys.map((c) => `${qcol(c)} = ?`).join(', ');
-      await run(`UPDATE \`${table}\` SET ${sets} ${whereSql}`, [...keys.map((c) => obj[c]), ...whereParams]);
+      const changed = await run(`UPDATE \`${table}\` SET ${sets} ${whereSql}`, [...keys.map((c) => obj[c]), ...whereParams]);
       const readScope = resolveTableScope(req, table, 'select');
+      if (table === 'vehicles' && !changed.affectedRows) throw new HttpError(409, 'Vehicle unavailable for editing');
       const rows = await fetchRows(req, table, select || '*', filters || [], [], null, 0, readScope);
       const data = (single || maybeSingle) ? (rows[0] || null) : rows;
       return res.json({ data, error: null });

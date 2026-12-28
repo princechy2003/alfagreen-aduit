@@ -172,6 +172,16 @@ app.get('/api/storage/public-url', authenticate, requireActiveAccess, (req, res)
   res.json({ data: { publicUrl: `/uploads/${p}` }, error: null });
 });
 
+const { move, HQ } = require('./dispatch');
+app.post('/api/stock-move', authenticate, requirePermission('stock'), async (req, res) => {
+  try {
+    res.json(await move(require('./db').pool, req));
+  } catch (e) {
+    if (!e.httpStatus) console.error('Stock movement failed', e);
+    res.status(e.httpStatus || 500).json({ error: e.httpStatus ? e.message : 'Stock movement failed' });
+  }
+});
+
 // ---- Create sale (atomic) ----
 app.post('/api/create-sale', authenticate, requirePermission('sales'), async (req, res) => {
   const conn = await require('./db').pool.getConnection();
@@ -190,6 +200,10 @@ app.post('/api/create-sale', authenticate, requirePermission('sales'), async (re
     if (branch_id && req.access.branchId && branch_id !== req.access.branchId) {
       await conn.rollback();
       return branchDenied(res);
+    }
+    if (v.branch_id === HQ || (branch_id && branch_id !== v.branch_id)) {
+      await conn.rollback();
+      return branchDenied(res, 'Sell only from the vehicle showroom');
     }
     if (v.status !== 'available') { await conn.rollback(); return res.status(409).json({ error: `Vehicle not available (${v.status})` }); }
     const [cRows] = await conn.execute('SELECT * FROM customers WHERE id = ?', [customer_id]);

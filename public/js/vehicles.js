@@ -75,8 +75,7 @@ export function renderVehicles() {
           <button class="btn btn-outline btn-sm btn-icon" title="Edit" onclick="Vehicles.edit('${v.id}')"><span data-lucide="pencil"></span></button>
           ${v.status === "available" ? `<button class="btn btn-amber btn-sm btn-icon" title="Reserve" onclick="Vehicles.reserve('${v.id}')"><span data-lucide="bookmark"></span></button>` : ""}
           ${v.status === "reserved" ? `<button class="btn btn-amber btn-sm btn-icon" title="Release reservation" onclick="Vehicles.releaseReservation('${v.id}')"><span data-lucide="bookmark-x"></span></button>` : ""}
-          <button class="btn btn-teal btn-sm btn-icon" title="Transfer to branch" onclick="Vehicles.openMoveBranch('${v.id}')" ${v.status !== "available" ? "disabled" : ""}><span data-lucide="move"></span></button>
-          <button class="btn btn-red btn-sm btn-icon" title="Delete" onclick="Vehicles.remove('${v.id}')"><span data-lucide="trash-2"></span></button>
+          <button class="btn btn-teal btn-sm btn-icon" title="Transfer to branch" onclick="Vehicles.openMoveBranch('${v.id}')" ${!isOwner() || v.branch_id !== "central_warehouse" || v.status !== "available" ? "disabled" : ""}><span data-lucide="move"></span></button>
         </div>
       </td>
     </tr>`).join("") : emptyState("No vehicles match your search.", 7);
@@ -98,8 +97,7 @@ export function renderVehicles() {
         <button class="btn btn-outline btn-sm" onclick="Vehicles.edit('${v.id}')">Edit</button>
         ${v.status === "available" ? `<button class="btn btn-amber btn-sm" onclick="Vehicles.reserve('${v.id}')">Reserve</button>` : ""}
         ${v.status === "reserved" ? `<button class="btn btn-amber btn-sm" onclick="Vehicles.releaseReservation('${v.id}')">Release</button>` : ""}
-        <button class="btn btn-teal btn-sm" onclick="Vehicles.openMoveBranch('${v.id}')" ${v.status !== "available" ? "disabled" : ""}>Transfer</button>
-        <button class="btn btn-red btn-sm" onclick="Vehicles.remove('${v.id}')">Delete</button>
+        <button class="btn btn-teal btn-sm" onclick="Vehicles.openMoveBranch('${v.id}')" ${!isOwner() || v.branch_id !== "central_warehouse" || v.status !== "available" ? "disabled" : ""}>Transfer</button>
       </div>
     </div>`).join("");
 
@@ -110,6 +108,11 @@ export function initVehicles() {
   document.getElementById("vehicleSearch").addEventListener("input", debounce(renderVehicles, 200));
   document.getElementById("vehicleStatusFilter").addEventListener("change", renderVehicles);
   document.getElementById("vehicleBranchFilter").addEventListener("change", renderVehicles);
+  document.getElementById("vehicleBranch").disabled = true;
+  document.getElementById("vehicleStatus").disabled = true;
+  for (const key of ["btnNewVehicle","btnImportVehicles"]) {
+    document.getElementById(key).style.display = isOwner() ? "" : "none";
+  }
   document.getElementById("btnNewVehicle").addEventListener("click", openNew);
   document.getElementById("btnExportVehicles").addEventListener("click", exportVehicles);
   document.getElementById("vehicleForm").addEventListener("submit", save);
@@ -125,7 +128,7 @@ function openNew() {
   document.getElementById("vehicleModalTitle").textContent = "New vehicle";
   document.getElementById("vehicleForm").reset();
   document.getElementById("vehicleId").value = "";
-  document.getElementById("vehicleBranch").value = state.activeBranchId || (state.branches[0]?.id ?? "");
+  document.getElementById("vehicleBranch").value = "central_warehouse";
   openModal("modal-vehicle");
 }
 
@@ -175,8 +178,7 @@ async function save(e) {
       manufacture_year: Number(document.getElementById("vehicleYear").value) || null,
       purchase_price: Number(document.getElementById("vehiclePurchasePrice").value || 0),
       selling_price: Number(document.getElementById("vehicleSellingPrice").value || 0),
-      branch_id: document.getElementById("vehicleBranch").value || null,
-      status: document.getElementById("vehicleStatus").value,
+
       notes: document.getElementById("vehicleNotes").value.trim(),
     };
 
@@ -198,20 +200,6 @@ async function save(e) {
   }
 }
 
-async function remove(id) {
-  const v = state.vehicles.find((x) => x.id === id);
-  if (v && v.status === "sold") {
-    return toast("This vehicle has already been sold and is linked to a sale record — it can't be deleted.", "err");
-  }
-  if (!confirm("Delete this vehicle? This cannot be undone.")) return;
-  const { error } = await sb.from("vehicles").delete().eq("id", id);
-  if (error) return toast(error.message, "err");
-  toast("Vehicle deleted");
-  await loadVehicles();
-}
-
-/** "Move to another branch" — now opens a proper transfer request
-    (Phase 3 Central Inventory) instead of silently renaming branch_name. */
 function openMoveBranch(id) {
   window.Transfers?.requestFor(id);
 }
@@ -336,7 +324,8 @@ function validateImportRow(row, rowNum, seenChassis) {
   }
 
   let status = String(row.status ?? "available").trim().toLowerCase();
-  if (!IMPORT_STATUSES.includes(status)) status = "available";
+  if (status !== "available") errors.push("Only available central stock can be imported");
+  if (row.branch_name && String(row.branch_name).trim() !== "Central warehouse") errors.push("Import into Central warehouse only");
 
   const parsed = {
     chassis_number, model,
@@ -348,7 +337,7 @@ function validateImportRow(row, rowNum, seenChassis) {
     manufacture_year: Number(row.manufacture_year) || null,
     purchase_price: Number(row.purchase_price) || 0,
     selling_price: Number(row.selling_price) || 0,
-    branch_name: String(row.branch_name ?? "").trim() || "Itahari Branch 1",
+    branch_name: String(row.branch_name ?? "").trim() || "Central warehouse",
     status,
     notes: String(row.notes ?? "").trim(),
   };
@@ -454,7 +443,7 @@ function downloadTemplate() {
   const demoRow = ["CH-DEMO-001", "Ko 01 Pa 1234", "Alfa Green X2", "Deluxe", "White", "3.2 kWh", "1500W", "2025"];
   if (owner) { headers.push("purchase_price"); demoRow.push("180000"); }
   headers.push("selling_price", "branch_name", "status", "notes");
-  demoRow.push("215000", "Itahari Branch 1", "available", "");
+  demoRow.push("215000", "Central warehouse", "available", "");
 
   downloadCSV("vehicle-import-template.csv", headers, [demoRow]);
 }
@@ -496,4 +485,4 @@ function initImportExcel() {
 }
 
 // Expose for inline onclick handlers rendered via innerHTML.
-window.Vehicles = { edit, remove, openMoveBranch, reserve, releaseReservation };
+window.Vehicles = { edit, openMoveBranch, reserve, releaseReservation };

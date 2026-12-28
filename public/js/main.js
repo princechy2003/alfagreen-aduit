@@ -91,7 +91,7 @@ async function onAuthenticated() {
 
   // Switching the active branch re-renders every branch-aware view in place.
   window.addEventListener("branchChanged", () => {
-    renderDashboard(); renderVehicles(); renderSales(); renderExpenses();
+    renderDashboard(); renderTransfers(); renderVehicles(); renderSales(); renderExpenses();
     renderEmployees(); renderPurchases(); renderReports(); renderInquiries();
     renderSpareParts(); renderServiceJobs(); renderAccounting();
   });
@@ -99,7 +99,7 @@ async function onAuthenticated() {
   onPanelShow("dashboard", renderDashboard);
   onPanelShow("branches", renderBranches);
   onPanelShow("vehicles", renderVehicles);
-  onPanelShow("transfers", renderTransfers);
+  onPanelShow("transfers", loadTransfers);
   onPanelShow("inquiries", renderInquiries);
   onPanelShow("sales", renderSales);
   onPanelShow("rc", renderRc);

@@ -535,6 +535,7 @@ INSERT IGNORE INTO doc_counters (name, value) VALUES
   ('invoice', 0), ('purchase', 0), ('job', 0), ('journal', 0), ('employee', 0);
 
 INSERT IGNORE INTO branches (id, name, code, address, manager_name, phone, email, status) VALUES
+  ('central_warehouse','Central warehouse','HQ',NULL,NULL,NULL,NULL,'active'),
   ('branch_itahari', 'Itahari Branch 1', 'ITH-01', 'Itahari, Sunsari', 'Showroom Manager', '', '', 'active');
 
 INSERT IGNORE INTO roles (id, name, description) VALUES
