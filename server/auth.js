@@ -18,7 +18,7 @@ async function authenticate(req, res, next) {
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Not authenticated' });
   const payload = verifyToken(token);
-  if (!payload) return res.status(401).json({ error: 'Invalid token' });
+  if (!payload || !payload.sub || payload.aud) return res.status(401).json({ error: 'Invalid token' });
   req.userId = payload.sub;
   // load user
   const rows = await query('SELECT * FROM users WHERE id = ?', [req.userId]);

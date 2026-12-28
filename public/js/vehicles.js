@@ -9,7 +9,7 @@ import {
   loadingRow, emptyState, downloadCSV, debounce, fillSelect, refreshIcons,
 } from "./utils.js";
 
-const STATUS_BADGE = { available: "badge-green", reserved: "badge-amber", sold: "badge-blue", returned: "badge-red", in_transit: "badge-teal" };
+const STATUS_BADGE = { dealer_stock: "badge-blue", available: "badge-green", reserved: "badge-amber", sold: "badge-blue", returned: "badge-red", in_transit: "badge-teal" };
 
 let onChange = null;
 export function onVehiclesChanged(fn) { onChange = fn; }

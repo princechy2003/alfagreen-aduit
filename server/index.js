@@ -173,6 +173,7 @@ app.get('/api/storage/public-url', authenticate, requireActiveAccess, (req, res)
 });
 
 const { move, HQ } = require('./dispatch');
+require('./dealer-routes')(app);
 const imports = require('./imports');
 app.post('/api/imports', authenticate, requireRole('Owner'), async (req, res) => {
   try {
@@ -337,8 +338,9 @@ app.post('/api/create-backup', authenticate, requireRole('Owner', 'Admin'), requ
       return branchDenied(res, 'full backup is only available to users with access to all branches');
     }
     const tables = ['branches','roles','permissions','role_permissions','suppliers','employees','user_profiles','customers','vehicles','purchases','purchase_items','sales','payments','payment_history','expenses','expense_categories','service_jobs','service_job_parts','spare_parts','rc_records','inquiries','customer_documents','inventory_transfers','settings','activity_logs'];
-    if (req.access.isOwner) tables.push('import_shipments','import_units');
+    if (req.access.isOwner) tables.push('import_shipments','import_units','dealer_units','dealer_payments');
     const backup = {};
+    if (req.access.isOwner) backup.dealers = await query('SELECT id,company,location,email,active FROM dealers');
     for (const t of tables) {
       backup[t] = await query(`SELECT * FROM ${t}`);
     }

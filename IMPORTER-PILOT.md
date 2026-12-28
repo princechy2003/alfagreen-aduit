@@ -16,3 +16,15 @@ Apply server/imports.sql after server/warehouse.sql on staging, including new in
 Use this workflow once for received vehicles. Do not also approve the same units through Purchases or reimport them from a spreadsheet. Set retail selling prices separately before sale. Shipment registration creates stock and an audit record, without creating a payable or posting a journal. The dashboard shows the latest 20 shipments. Use a full database backup before rollout. The application export is not a full restore mechanism.
 
 Run node --test server/*.test.js with Node 24. Verify a two-unit import on MariaDB, duplicate rejection, dashboard history, destination receipt and manager cost restrictions before release.
+
+## Independent dealers
+
+Apply server/dealers.sql after the warehouse and imports migrations on a backed-up staging database. Compare the vehicles.status enum with schema.sql before applying the ALTER. This change may lock the vehicle table. Use a full database backup for recovery. The owner export excludes dealer password hashes.
+
+Open Dealer network from the owner dashboard. Register each independent business separately, communicate its credentials securely, then select the dealer and Apply. Dispatch an available central vehicle with its agreed NPR wholesale price. Full payment requires the full amount and receipt. Partial requires a positive deposit, receipt and due date. Credit requires a due date. Consignment starts without payment and becomes due on resale. Payments are recorded by the owner with unique receipt references. These are operational records and do not post accounting journals.
+
+Dealers sign in at /dealers.html with separate accounts. Confirm physical receipt, then enter the retail invoice and amount on sale. Test a second business for isolation and suspend a session to verify revocation. The issuer can record subsequent payments even for suspended dealers. Test in staging before use with real credentials. Dealer password self-service, returns, cancellations and corrections are outside this pilot.
+
+Reports default to the current Nepal-local Gregorian calendar year. Apply inclusive start and end dates for a different financial period. Events use server dates in Nepal time. Ordinary wholesale counts on receipt, consignment on resale. Retail sales and cash collections are separate. Advance payments appear immediately in collections. Current outstanding balances start when wholesale is recognized. Stock and dues always show current values. No historical backfill is included.
+
+Run node --test server/*.test.js on Node 24. Verify login, parallel payments, duplicate invoices, rollback, printing, and the migration on MariaDB and a mobile browser before rollout.
