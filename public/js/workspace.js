@@ -31,18 +31,31 @@ export function tabs(el,items,key){
  el.before(bar);
  const groups=items.map(([title,selector])=>[title,[...document.querySelectorAll(selector)]])
    .filter(([_,nodes])=>nodes.some(n=>!n.hidden));
+ for(const table of document.querySelectorAll('.desk table')){
+   const labels=Array.from(table.tHead.rows[0].cells,c=>c.textContent);
+   for(const row of table.tBodies[0].rows){
+     for(const td of row.cells)if(td.colSpan===1){
+       td.dataset.column=labels[td.cellIndex];
+       if(!td.textContent.trim())td.classList.add('blank');
+     }
+   }
+   if(['Action','Actions','Review','Decision'].includes(labels.at(-1)))table.classList.add('has-actions');
+ }
  const choose=index=>{
   groups.forEach(([_,nodes],i)=>{
     nodes.forEach(n=>n.classList.toggle('off-view',index!==i));
     bar.children[i].setAttribute('aria-pressed',String(i===index));
   });
   sessionStorage.setItem(key,groups[index][0]);
+  bar.dataset.current=groups[index][0];
+  bar.parentElement.dataset.view=groups[index][0];
  };
  for(const [i,[title]] of groups.entries()){
   const button=document.createElement('button');
   button.type='button';button.textContent=title;
   button.onclick=()=>{
     choose(i);
+    button.scrollIntoView({block:'nearest',inline:'nearest'});
     if(key==='staffView'&&title!=='Attendance')document.getElementById('stop')?.click();
   };
   bar.append(button);
