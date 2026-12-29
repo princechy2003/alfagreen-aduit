@@ -48,25 +48,25 @@ export async function renderImports() {
 
 function init(panel) {
   panel.innerHTML = `<section class="card">
-    <h3>Importer · Central warehouse</h3>
-    <details style="margin:16px 0"><summary>Register received shipment</summary>
-    <form style="margin-top:16px">
+    <h3>Central warehouse</h3><p>Receive stock and review recent imports.</p>
+    <details style="margin:16px 0"><summary>Register shipment</summary>
+    <form><h4>Shipment details</h4>
       <div class="field-row">${input("Batch number","batch")}${input("Supplier invoice","invoice")}</div>
-      <label class="field">Supplier · Add companies in Suppliers<select required name="supplier"></select></label>
+      <label class="field">Supplier<select required name="supplier"></select></label>
       <div class="field-row">
         <label class="field">Origin<select name="origin"><option>India</option><option>China</option></select></label>
         <label class="field">Invoice currency<select name="currency"><option>INR</option><option>CNY</option><option>USD</option><option>NPR</option></select></label>
         ${input("NPR per currency unit","fx","number",'min="0.000001" step="0.000001"')}
       </div>
-      <div class="field-row">${cost("Freight (NPR)","freight")}${cost("Customs (NPR)","customs")}${cost("Other (NPR)","other_cost")}</div>
-      <p>Enter each vehicle in invoice currency. Shared charges are split by invoice value.</p>
+      <h4>Shared costs in NPR</h4><div class="field-row costs">${cost("Freight (NPR)","freight")}${cost("Customs (NPR)","customs")}${cost("Other (NPR)","other_cost")}</div>
+      <h4>Vehicles</h4><p>Enter each vehicle in invoice currency. Shared charges are split by invoice value.</p>
       <div class="units"></div>
       <button type="button" class="btn btn-outline add">Add vehicle</button>
       <button class="btn btn-green">Review landed costs</button>
       <div role="status" style="margin-top:12px"></div>
       <button type="button" class="btn btn-green post" style="display:none">Confirm receipt into central stock</button>
     </form></details>
-    <strong>Latest 20 shipments</strong><div class="shipment-list"></div></section>`;
+    <h4>Recent shipments</h4><div class="shipment-list"></div></section>`;
   const form = panel.querySelector("form");
   const units = form.querySelector(".units");
   const status = form.querySelector("[role=status]");
