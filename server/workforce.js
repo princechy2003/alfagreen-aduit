@@ -83,7 +83,16 @@ async function handle(q,a,b,env=process.env,now=new Date()){
     check(valid(month+'-01'),'Invalid month');
     const work=await q('SELECT * FROM staff_work WHERE '+scope+ " AND (due LIKE ? OR state<>'approved') ORDER BY created DESC",[...args,month+'%']);
     const punches=await q('SELECT id,person,workday,direction,punched,source FROM staff_punch WHERE '+scope+' AND workday LIKE ? ORDER BY punched DESC',[...args,month+'%']);
-    const plans=await q('SELECT staff_plan.*, (SELECT full_name FROM user_profiles WHERE auth_user_id=staff_plan.supervisor AND branch_id=staff_plan.branch) AS boss_name FROM staff_plan WHERE '+scope,args);
+    const plans=await q('SELECT * FROM staff_plan WHERE '+scope,args);
+    for(const plan of plans){
+      if(!plan.supervisor)continue;
+      const supervisor=people.find(person=>person.id===plan.supervisor && person.branch===plan.branch);
+      if(supervisor)plan.boss_name=supervisor.name;
+      else if(!manager){
+        const [row]=await q("SELECT full_name FROM user_profiles WHERE auth_user_id=? AND branch_id=? AND status='active' AND role_id='branch_mgr'",[plan.supervisor,plan.branch]);
+        plan.boss_name=row?.full_name;
+      }
+    }
     const leaves=await q("SELECT * FROM staff_leave WHERE "+scope+" AND (state='pending' OR (first_day<=? AND last_day>=?)) ORDER BY created DESC",[...args,month+'-31',month+'-01']);
     const [camera]=await q('SELECT key64,label,changed FROM staff_camera WHERE slot=1',[]);
     return {plans,leaves,enabled,controls,camera,stamp,people,work,punches,manager,me,today,device:manager && !!env.K40_BRANCH && (owner||branch===env.K40_BRANCH)};

@@ -7,6 +7,8 @@ import { APP_CONFIG } from "./config.js";
 import { isOwner } from "./rbac.js";
 import { lowStockThreshold } from "./notifications.js";
 
+import {finance,nepalDay} from './finance.js';
+let revision=0;
 let salesChart = null;
 let stockChart = null;
 
@@ -18,7 +20,7 @@ function bySelectedBranch(rows) {
 }
 
 function isToday(dateStr) {
-  return dateStr === todayISO();
+  return dateStr === nepalDay();
 }
 function isThisMonth(dateStr) {
   if (!dateStr) return false;
@@ -112,20 +114,22 @@ function renderLowStock(vehicles) {
 }
 
 /** Revenue/expense/profit figures are only meaningful — and only shown — to the Owner role. */
-function renderOwnerInsights(monthSales) {
+async function renderOwnerInsights() {
+  const request=++revision;
   const el = document.getElementById("ownerInsights");
   if (!el) return;
   if (!isOwner()) { el.style.display = "none"; return; }
   el.style.display = "";
 
-  const revenue = monthSales.reduce((s, x) => s + Number(x.sale_price || 0), 0);
-  const monthExpenses = bySelectedBranch(state.expenses || [])
-    .filter((e) => isThisMonth(e.expense_date))
-    .reduce((s, e) => s + Number(e.amount || 0), 0);
-
-  set("kpiMonthRevenue", money(revenue));
-  set("kpiMonthExpenses", money(monthExpenses));
-  set("kpiMonthProfit", money(revenue - monthExpenses));
+  const ids=['kpiCollected','kpiOutstanding','kpiMonthRevenue','kpiMonthExpenses','kpiMonthProfit'];
+  ids.forEach(id=>set(id,'…'));
+  try {
+    const data=await finance({action:'insights',branch:state.activeBranchId||''});
+    if(revision!==request)return;
+    const values=[data.collected,data.outstanding,data.revenue,data.expenses,
+      Number(data.unknown)?null:Number(data.revenue)-Number(data.costs)-Number(data.expenses)];
+    ids.forEach((id,i)=>set(id,values[i]===null?'Cost missing':money(Number(values[i]))));
+  }catch{if(revision===request)ids.forEach(id=>set(id,'Unavailable'))}
 }
 
 function set(id, val) {
