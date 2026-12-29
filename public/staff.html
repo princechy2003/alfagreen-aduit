@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staff desk · Alfa Green</title>
+<style>
+body{margin:24px auto;padding:0 16px;max-width:940px;background:#eef5f1;color:#12382e;font:16px/1.5 system-ui}
+a{color:#08634f}section,article{padding:16px;border-radius:14px;background:white;margin:12px 0;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;max-width:100%;padding:9px;border:1px solid #bad4c9;border-radius:8px;box-sizing:border-box;margin:4px}
+button{color:white;background:#08634f;cursor:pointer}button:disabled{opacity:.5}
+video,img{width:100%;max-width:360px}h2{margin:0 0 8px}#message,strong{color:#933c19}
+</style>
+<a href="/">← Alfa Green ERP</a><h1>Staff desk</h1>
+<p id="message" role="status"></p>
+<section id="clock" hidden><h2>Attendance · Nepal time</h2>
+<p>Your photo is visible to you, branch management and the owner for seven days. Ask your manager for a device entry if you cannot use the camera.</p>
+<button id="camera">Open camera</button><div id="capture" hidden><video playsinline autoplay muted></video><br>
+<button data-punch="in">Check in</button><button data-punch="out">Check out</button><button id="stop">Close camera</button></div></section>
+<section id="manual" hidden><h2>K40 Pro · manual entry</h2>
+<form data-action="k40"><input name="pin" required placeholder="Device user ID" inputmode="numeric"><input type="datetime-local" name="local" required step="1"><select name="direction"><option>in</option><option>out</option></select><button>Record verified punch</button></form></section>
+<section><h2>Monthly attendance</h2><input type="month" id="month" aria-label="Attendance month"><div id="records"></div></section>
+<section id="assign" hidden><h2>Assign task</h2><form data-action="assign"><select name="person" required></select><input name="due" type="date" required><input name="text" placeholder="Task details" required><button>Assign</button></form></section>
+<section id="report" hidden><h2>Daily report</h2><form data-action="report"><textarea name="text" placeholder="Work completed and blockers" required></textarea><button>Send report</button></form></section>
+<h2>Tasks and reports</h2><div id="work"></div>
+<script type="module">
+import {escapeHtml as esc} from './js/utils.js';
+const $=s=>document.querySelector(s), msg=t=>$('#message').textContent=t;
+async function api(body){
+ const response=await fetch('/api/workforce',{method:'POST',headers:{Authorization:'Bearer '+localStorage.getItem('ag_access_token'),'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(response.status===401) throw Error('Sign in at Alfa Green ERP first.');
+ const data=await response.json();
+ if(!response.ok) throw Error(data.error||'Request failed');
+ return data;
+}
+async function refresh(){
+ const {people,work,punches,manager,me,today,device}=await api({action:'list',month:$('#month').value});
+ const name=id=>esc(people.find(p=>p.id===id)?.name||id);
+ $('#clock').hidden=$('#report').hidden=!people.some(p=>p.id===me);
+ $('#manual').hidden=!device;
+ $('#assign').hidden=!manager;
+ $('#month').value||=today.slice(0,7);
+ $('select[name=person]').innerHTML=people.filter(p=>p.id!==me).map(p=>'<option value="'+esc(p.id)+'">'+name(p.id)+'</option>').join('');
+ const starts=new Map(punches.filter(p=>p.direction==='in').map(p=>[p.person+p.workday,p.punched]));
+ $('#records').innerHTML=punches.map(p=>{
+ const start=starts.get(p.person+p.workday);
+ const hours=p.direction==='out'&&start?' · '+((Date.parse(p.punched)-Date.parse(start))/36e5).toFixed(2)+' h':'';
+ return '<p>'+name(p.person)+' · '+new Date(p.punched).toLocaleString('en-GB',{timeZone:'Asia/Kathmandu'})+' · '+esc(p.direction)+' · '+esc(p.source)+hours+(p.source==='mobile'?'<button data-photo="'+esc(p.id)+'">View photo</button>':'')+'</p>';
+ }).join('')||'No punches recorded.';
+ $('#work').innerHTML=work.map(w=>{
+ const submit=w.person===me&&['open','returned'].includes(w.state);
+ const review=manager&&w.person!==me&&w.state==='submitted';
+ return '<article><b>'+name(w.person)+'</b> · '+(w.kind==='assign'?'Task':'Report')+' · '+esc(w.due)+' · '+esc(w.state)+(w.kind==='assign'&&w.due<today&&['open','returned'].includes(w.state)?' <strong>Overdue</strong>':'')+'<p>'+esc(w.description)+'</p>'+esc(w.evidence||'')+'<br>'+esc(w.feedback||'')+((submit||review)?'<form data-id="'+esc(w.id)+'"><input required name="text" placeholder="'+(submit?'Completion details':'Review notes')+'">'+(submit?'<button value="submit">Submit</button>':'<button value="approve">Approve</button><button value="return">Return</button>')+'</form>':'')+'</article>';
+ }).join('')||'No work yet.';
+}
+async function run(fn){
+ try{msg('');await fn()}catch(e){msg(e.message);$('#message').scrollIntoView()}
+}
+document.onsubmit=e=>{
+ e.preventDefault();
+ const f=e.target;
+ run(async()=>{
+ await api({...Object.fromEntries(new FormData(f)),id:f.dataset.id,action:f.dataset.action||e.submitter.value});
+ f.reset();msg('Saved');await refresh();
+ });
+};
+$('#month').onchange=()=>run(refresh);
+const video=$('video');
+function stop(){video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;$('#capture').hidden=true}
+$('#stop').onclick=stop;
+window.onpagehide=stop;
+$('#camera').onclick=()=>run(async()=>{
+ stop();video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('#capture').hidden=false;
+});
+document.onclick=e=>run(async()=>{
+ const {photo,punch}=e.target.dataset;
+ if(photo){
+ const img=document.createElement('img');img.src=(await api({action:'photo',id:photo})).photo;
+ img.onclick=()=>img.remove();e.target.after(img);
+ }
+ if(punch&&video.videoWidth){
+ const c=document.createElement('canvas');c.width=400;c.height=Math.round(400*video.videoHeight/video.videoWidth);
+ c.getContext('2d').drawImage(video,0,0,c.width,c.height);stop();
+ await api({action:'mobile',direction:punch,photo:c.toDataURL('image/jpeg',.75)});
+ await refresh();
+ }
+});
+run(refresh);
+</script></html>
