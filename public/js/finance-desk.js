@@ -34,7 +34,7 @@ function render(){
  const identifiers=new Set([...sales,...dues,...receipts,...expenses].map(r=>r.branch_id));
  const group=(rows,k)=>[...new Set(rows.map(r=>r[k]))].map(value=>[esc(value||'Unknown'),cash(total(rows.filter(r=>r[k]===value),'amount'))]);
  $('main').innerHTML='<div id="stats">'+stats.map(([s,v])=>'<article>'+s+'<b>'+cash(v)+'</b></article>').join('')+'</div>'+
- '<strong>'+pending+' pending decisions · '+unchecked+' unverified receipts · '+mismatches+' cash discrepancies</strong>'+controls+
+ '<div class="attention">'+[[pending,'Pending decisions','Reviews'],[unchecked,'Unverified receipts','Receipts'],[mismatches,'Cash discrepancies','Cash register']].map(([n,label,view])=>'<button data-view-link="'+view+'" class="'+(n?'attention-needed':'')+'"><b>'+n+'</b> '+label+' →</button>').join('')+'</div>'+controls+
  table('Branch comparison','Branch|Sold|Collected|Expenses|Due now',[...identifiers].map(id=>[name(id),...[sales,receipts,expenses,dues].map((rows,i)=>cash(total(rows.filter(r=>r.branch_id===id),['sale_price','amount','amount','remaining_amount'][i])))]))+
  table('Registers','Branch|Day|Opening|Deposits|Cash paid out|Expected|Counted|Difference|Evidence|Review',days.map(d=>[name(d.branch_id),d.workday,cash(d.opening),...[d.deposited,d.withdrawn,d.expected,d.counted].map(v=>v==null?'—':cash(v)),d.counted==null?'Open':cash(d.counted-d.expected),esc(d.evidence),d.verified_by?esc(d.review):!selected?'Select branch':d.counted==null?btn('close',d.workday,'Close'):manager&&me!==d.closed_by?btn('sign',d.workday,'Review'):'Awaiting review']))+
  table('Requests including older pending items','Branch|Day|Type|Requester|NPR|Reason|Item|State|Decision',requests.map(r=>[name(r.branch_id),r.submitted,r.kind,esc(r.requester_name),cash(r.amount),esc(r.reason)+(r.document_path?btn('attachment',r.id,'Receipt'):''),esc(r.item),r.state,r.state==='pending'&&r.requester!==me&&(r.kind==='reverse'?owner:manager)?btn('approve',r.id,'Approve')+btn('reject',r.id,'Reject'):esc(r.decision)]))+
@@ -57,9 +57,14 @@ function render(){
  groups.forEach(([label,titles],i)=>{
    for(const el of sections.filter(n=>titles.split('|').includes(n.dataset.report))){
      el.classList.add('group'+i);
-     filterTable(el,'Search '+el.dataset.report.toLowerCase());
+     if(i!==0 || el.querySelectorAll('tbody tr').length>6)filterTable(el,'Search '+el.dataset.report.toLowerCase());
    }
  });
+ const pair=document.createElement('div');
+ pair.className='pair';
+ const summaries=sections.filter(el=>el.dataset.report.startsWith('Collections by'));
+ summaries[0].before(pair);
+ pair.append(...summaries);
  const target=$('#registerTools')||sections[0];
  tabs(target,groups.map(([label],i)=>[label,'.group'+i+(i===2?',#registerTools':'')]),'financeView');
  if(!selected)document.querySelector('[data-report="Registers"]').insertAdjacentHTML('afterbegin','<p>Select one branch above and apply the dates to open or close a register.</p>');
@@ -105,6 +110,11 @@ function decision(act,id){
  return new Promise(resolve=>{d.onclose=()=>resolve(d.returnValue==='apply'?Object.fromEntries(new FormData(f)):null)});
 }
 $('main').onclick=e=>run(async()=>{
+ const jump=e.target.closest('[data-view-link]');
+ if(jump){
+   Array.from(document.querySelectorAll('main .views button')).find(btn=>btn.textContent===jump.dataset.viewLink)?.click();
+   return;
+ }
  const {act,id}=e.target.dataset;
  if(!act)return;
  if(act==='csv')return csv(e.target.closest('section'));
