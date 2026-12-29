@@ -24,6 +24,15 @@ async function post(q,a,b,now=new Date()){
     ensure(finance||can('sales')||can('expenses'));
     return {today,finance,branches:await q('SELECT id,name FROM branches'+(a.branchId?' WHERE id=?':''),a.branchId?[a.branchId]:[])};
   }
+  if(action==='insights'){
+    ensure(owner);
+    const where=branch?' AND s.branch_id=?':'',tail=branch?[branch]:[];
+    const [payments]=await q("SELECT COALESCE(SUM(h.amount),0) AS collected FROM payment_history h JOIN payments p ON p.id=h.payment_id JOIN sales s ON s.id=p.sale_id WHERE h.payment_date=?"+where,[today,...tail]);
+    const [due]=await q("SELECT COALESCE(SUM(p.remaining_amount),0) AS outstanding FROM payments p JOIN sales s ON s.id=p.sale_id WHERE p.status<>'cancelled'"+where,tail);
+    const [sales]=await q('SELECT COALESCE(SUM(s.sale_price),0) AS revenue,COALESCE(SUM(v.purchase_price),0) AS costs,COUNT(CASE WHEN v.purchase_price IS NULL OR v.purchase_price<=0 THEN 1 END) AS unknown FROM sales s JOIN vehicles v ON v.id=s.vehicle_id WHERE s.sale_date BETWEEN ? AND ?'+where,[today.slice(0,7)+'-01',today,...tail]);
+    const [expense]=await q('SELECT COALESCE(SUM(s.amount),0) AS expenses FROM expenses s WHERE s.deleted_at IS NULL AND s.expense_date BETWEEN ? AND ?'+where,[today.slice(0,7)+'-01',today,...tail]);
+    return {...payments,...due,...sales,...expense};
+  }
   if(action==='report'){
     ensure(finance && date(b.start)&&date(b.end)&&b.start<=b.end && Date.parse(b.end)-Date.parse(b.start)<=370*86400000,'Select a range of up to 371 days or check reporting access');
     const where=branch?' AND s.branch_id=?':'',tail=branch?[branch]:[],args=[b.start,b.end,...tail];
@@ -51,6 +60,8 @@ async function post(q,a,b,now=new Date()){
     ensure(cents>0&&cents<=money(p.remaining_amount),'Payment exceeds outstanding balance or is zero');
     ensure(['cash','bank','online','cheque','finance'].includes(b.method),'Invalid payment method');
     ensure(b.day===today,'Use today’s Nepal date');
+    const sold=p.sale_date instanceof Date?p.sale_date.toISOString().slice(0,10):p.sale_date;
+    ensure(sold<=today,'Verify the invoice date before collecting');
     const ref=b.method==='cash'?null:note(b.reference);
     ensure(!ref||ref.length<=120,'Reference too long');
     ensure(typeof b.request==='string'&&/^[a-f0-9-]{36}$/.test(b.request),'Invalid request ID');
