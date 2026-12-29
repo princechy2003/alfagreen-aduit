@@ -188,6 +188,7 @@ app.get('/api/storage/public-url', authenticate, requireActiveAccess, (req, res)
 
 const { move, HQ } = require('./dispatch');
 require('./dealer-routes')(app);
+require('./workforce').mount(app,authenticate,requireActiveAccess,query);
 const imports = require('./imports');
 app.post('/api/imports', authenticate, requireRole('Owner'), async (req, res) => {
   try {
