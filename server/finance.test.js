@@ -7,7 +7,7 @@ function fixture(){
  const db=new DatabaseSync(':memory:');
  db.exec(require('fs').readFileSync(__dirname+'/finance.sql','utf8')
    .replace('BIGINT AUTO_INCREMENT PRIMARY KEY','INTEGER PRIMARY KEY AUTOINCREMENT')
-   .replaceAll(' ENGINE=InnoDB','').replace(/,\s*INDEX \(branch_id,state\)/,''));
+   .replaceAll(' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci','').replace(/,\s*INDEX \(branch_id,state\)/,''));
  db.exec(`
  CREATE TABLE branches(id,name); INSERT INTO branches VALUES ('A','Itahari'),('B','Branch B');
  CREATE TABLE customers(id,full_name); INSERT INTO customers VALUES ('c','Test');
@@ -22,7 +22,7 @@ function fixture(){
  CREATE TABLE expenses(id,branch_id,expense_date,category_id,description,amount,receipt_url,created_by,created_by_name,deleted_at);
  CREATE TABLE expense_categories(id); INSERT INTO expense_categories VALUES ('fuel');`);
  const q=(sql,args=[])=>{
-   const st=db.prepare(sql.replace(' FOR UPDATE',''));
+   const st=db.prepare(sql.replaceAll('BINARY ','').replace(' FOR UPDATE',''));
    if(sql.startsWith('SELECT'))return st.all(...args);
    const r=st.run(...args);
    return {affectedRows:r.changes,insertId:r.lastInsertRowid};
