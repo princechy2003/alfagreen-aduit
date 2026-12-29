@@ -239,3 +239,130 @@ body{font-family:var(--ui);font-variant-numeric:tabular-nums}
  [data-theme=dark] .mobile-nav-item.active{color:#acf1bf}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* Work queues and action forms */
+.desk .intro:after{display:none}
+.desk .intro{padding:24px 0 20px}
+.desk .intro>div{max-width:none}
+.desk .intro h1{font-size:clamp(28px,3vw,36px)}
+.desk .views{margin-block:12px 18px;gap:4px}
+.desk .views button{font-size:14px}
+.desk .hint{font-size:14px;margin-block:4px 16px}
+.desk .toolbar label{max-width:230px}
+#workArea{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(315px,1fr);gap:20px}
+#workArea>*{min-width:0}
+#worklist .toolbar{margin:0 0 14px}
+#worklist .toolbar h2{margin:0}
+#worklist .empty{padding:46px 18px}
+#work article{border-left:4px solid #76a897;color:var(--quiet);line-height:1.6;margin-bottom:12px}
+#work article[data-state=submitted]{border-color:#c58d32}
+#work article[data-state=returned]{border-color:#c46b52}
+#work article p{color:var(--ink);white-space:pre-wrap}
+#work article form,#leaves article form{padding-top:14px;border-top:1px solid var(--line)}
+#workArea aside form,#plans form,#dealerTools form,#unitForms form{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:end
+}
+#workArea aside :is(.wide,button,form>textarea),#plans :is(.wide,#days),#dealerTools [data-task=dispatch]>label:first-child{grid-column:1/-1}
+#plans form{grid-template-columns:repeat(3,minmax(0,1fr))}
+#plans #days{margin-top:0}
+#workArea :disabled,#plans :disabled{opacity:.7;cursor:not-allowed}
+#workArea textarea{resize:vertical}
+#devices form,#devices>button{margin-top:12px}
+#summary article,#leaves article{border-radius:12px}
+#dealerTools form{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+#dealerTools [data-task=dispatch]{grid-template-columns:repeat(3,minmax(0,1fr))}
+#dealerTools [data-task=limit]{max-width:650px}
+#dealerTools [data-task=toggle]{max-width:200px}
+#vehicleActions{width:min(540px,94vw);max-height:90dvh}
+#vehicleActions .dismiss{float:right;min-height:35px;padding:7px 12px;margin:0 0 15px 12px}
+#unitForms{clear:both}
+#unitForms form{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+#unitForms form button{grid-column:1/-1}
+#unitForms form label:only-of-type{grid-column:1/-1}
+.desk .attention{display:flex;gap:10px;flex-wrap:wrap}
+.desk .attention button{color:var(--quiet);background:#fff;border-color:var(--line);font-size:13px;min-height:38px;padding:7px 13px}
+.desk .attention .attention-needed{color:#894010;background:#fff3dc;border-color:#ecd19c}
+.desk .attention button:hover{color:var(--green);border-color:var(--green)}
+.desk .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.desk table td:not([data-column="Actions"]){white-space:normal;overflow-wrap:anywhere;min-width:95px}
+.desk .scroll table td:is([data-column="Reason"],[data-column="Description"],[data-column="Vehicle"],[data-column="Evidence"],[data-column="Item"],[data-column="Dealer / dispatch"]){min-width:170px;max-width:310px}
+.desk td[data-column="Actions"]{white-space:normal;min-width:175px}
+.desk td button{margin-block:3px}
+.desk table td:is([data-column="NPR"],[data-column="Amount"],[data-column="Due"],[data-column="Paid"],[data-column="Sold"],[data-column="Collected"],[data-column="Expenses"],[data-column="Due now"]){font-weight:650;white-space:nowrap}
+.desk .scroll table td[data-column="Stage"]{color:#075c49;font-weight:650}
+.desk #results>section,.desk #inventory>section{margin-top:16px}
+.desk :is(#filter,[data-task=filter]){display:grid;grid-template-columns:minmax(180px,1fr) repeat(2,minmax(150px,.6fr)) auto auto auto;align-items:end}
+.desk [data-task=filter]:not(:has(select)){grid-template-columns:repeat(2,minmax(150px,1fr)) auto auto auto}
+.desk :is(#filter,[data-task=filter]) button{height:45px;white-space:nowrap}
+#filters,.dealerFilter{padding:16px 20px}
+.desk .searchrow{margin:6px 0 16px}
+.desk .searchrow input{background:#f8fbfa}
+@media screen and (min-width:1001px){
+ .desk .has-actions :is(td,th):last-child{position:sticky;right:0;border-left:1px solid var(--line)}
+ .desk .has-actions td:last-child{background:white}
+ .desk .has-actions th:last-child{z-index:2}
+}
+@media screen and (max-width:1050px){
+ .desk form:is(#filter,[data-task=filter]),.desk [data-task=filter]:not(:has(select)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ .desk form[data-task=filter]:not(:has(select)) button#dealerCsv{grid-column:span 2}
+ .desk form:is(#filter,[data-task=filter]) button{white-space:normal;height:auto;min-height:44px}
+ .desk #workArea{grid-template-columns:minmax(0,1fr) minmax(295px, .8fr)}
+ .desk #workArea #assign form{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:1000px){
+ .desk .scroll:has(.has-actions){overflow:visible;max-height:none;border:0}
+ .desk .has-actions,.desk .has-actions tbody{display:block}
+ .desk .has-actions thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ .desk .has-actions tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:15px;gap:12px;background:#f8fbf9;border:1px solid #dce8e2;border-radius:12px;margin-bottom:12px}
+ .desk .scroll .has-actions tr td[data-column]{padding:0;display:block;min-width:0;max-width:none;border:0;white-space:normal;overflow-wrap:anywhere}
+ .desk .has-actions td[data-column]:before{content:attr(data-column);display:block;color:var(--quiet);font-size:12px;font-weight:500;margin-bottom:2px}
+ .desk .has-actions tr td:last-child,.desk .has-actions td[colspan]{grid-column:1/-1}
+ .desk .has-actions .blank{display:none!important}
+ .desk .has-actions td:last-child button{min-height:42px}
+}
+@media screen and (max-width:760px){
+ .desk #workArea,.desk .pair{grid-template-columns:minmax(0,1fr);gap:0}
+ .desk #workArea{display:flex;flex-direction:column}
+ #worklist{margin-bottom:14px}
+ #worklist .toolbar{flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px}
+ .desk #worklist .toolbar label{max-width:100%}
+ .desk .views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow:visible}
+ .desk .views:has(button:nth-child(4)):not(:has(button:nth-child(5))){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .desk .views button{padding:8px 4px;white-space:normal;font-size:13px;overflow-wrap:anywhere;border:1px solid var(--line)}
+ .desk .attention{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .desk .attention button{padding:7px 3px;font-size:12px;overflow-wrap:anywhere}
+ .desk .attention b{display:block;font-size:16px}
+ #plans form,#dealerTools [data-task=dispatch],#unitForms form{grid-template-columns:1fr}
+ .desk #filters,.desk .dealerFilter{padding:13px}
+ .desk form:is(#filter,[data-task=filter]),.desk form[data-task=filter]:not(:has(select)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .desk form:is(#filter,[data-task=filter]) label:has(select),.desk form:is(#filter,[data-task=filter]) button:not([type]){grid-column:1/-1}
+ .desk :is(#filter,[data-task=filter]) button:is(#print,#today,#dealerCsv){grid-column:auto;padding:8px 6px}
+ .desk #filter label,.desk form[data-task=filter] label{min-width:0}
+ .desk form:is(#filter,[data-task=filter]) input{max-width:100%;font-size:14px}
+ .desk .intro{padding:18px 0}
+ .desk .intro p{font-size:14px}
+ .desk .scroll:not(:has(.has-actions)) table,.desk .scroll:not(:has(.has-actions)) tbody{display:block}
+ .desk .scroll:not(:has(.has-actions)){max-height:none;border:0}
+ .desk .scroll:not(:has(.has-actions)) thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ .desk .scroll:not(:has(.has-actions)) tr{display:block;border:1px solid var(--line);border-radius:12px;padding:9px 13px;margin-bottom:10px}
+ .desk .scroll:not(:has(.has-actions)) table tr td[data-column]{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);padding:7px 0;min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere;text-align:right}
+ .desk .scroll:not(:has(.has-actions)) td:before{content:attr(data-column);text-align:left;font-size:12px;color:var(--quiet);font-weight:500}
+}
+#imports .card{padding:22px}
+#imports h3{font-size:20px;letter-spacing:-.025em}
+#imports h4{font-size:14px;margin:18px 0 10px}
+#imports p,#imports .shipment-list{font-size:14px;color:var(--text-2);line-height:1.6;overflow-wrap:anywhere}
+#imports summary{font-weight:650;cursor:pointer;color:var(--text)}
+#imports .card>details>summary{background:var(--surface-2);border:1px solid var(--border);padding:13px 16px;border-radius:10px}
+#imports .field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px;align-items:end;margin-bottom:12px}
+#imports .field{display:grid;gap:7px;min-width:0;font-size:13px;font-weight:600;color:var(--text-2);margin-bottom:0}
+#imports .field :is(input,select){width:100%;min-width:0}
+#imports .units>.field-row{padding:15px;background:var(--surface-2);border-radius:12px;margin:12px 0;grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+#imports .units>.field-row:only-child button{display:none}
+#imports .units>.field-row:only-child{grid-template-columns:repeat(3,minmax(0,1fr))}
+#imports .btn{min-height:43px;margin:3px 0}
+#imports [role=status]:not(:empty){margin:14px 0;padding:14px;background:var(--surface-2);border-radius:10px;overflow-wrap:anywhere}
+@media(max-width:760px){
+ #imports .units>.field-row,#imports .units>.field-row:only-child{grid-template-columns:minmax(0,1fr)}
+ #imports .btn{width:100%}
+}
