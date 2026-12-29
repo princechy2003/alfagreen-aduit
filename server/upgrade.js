@@ -16,7 +16,7 @@ async function upgrade(db,splitSql) {
     if(pending.length) throw new Error('Resolve legacy transfers before migration');
     const [existing]=await db.query("SELECT name FROM branches WHERE id='central_warehouse'");
     if(existing.length && existing[0].name!=='Central warehouse') throw new Error('Warehouse ID conflict');
-    for(const file of ['warehouse.sql','imports.sql','dealers.sql']) {
+    for(const file of ['warehouse.sql','imports.sql','dealers.sql','finance.sql']) {
       const statements=splitSql(fs.readFileSync(path.join(__dirname,file),'utf8'));
       for(const stmt of statements) {
         if(stmt.startsWith('ALTER TABLE vehicles MODIFY status ')) {
