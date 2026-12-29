@@ -11,7 +11,7 @@ function fixture(){
  db.exec(`
  CREATE TABLE branches(id,name); INSERT INTO branches VALUES ('A','Itahari'),('B','Branch B');
  CREATE TABLE customers(id,full_name); INSERT INTO customers VALUES ('c','Test');
- CREATE TABLE vehicles(id,model,branch_id,status,created_at,chassis_number);
+ CREATE TABLE vehicles(id,model,branch_id,status,created_at,chassis_number,purchase_price); INSERT INTO vehicles VALUES ('v','test','A','sold',NULL,'C1',350);
  CREATE TABLE sales(id,branch_id,invoice_number,sale_date,sale_price,customer_id,vehicle_id);
  INSERT INTO sales VALUES ('s','A','INV-1','2026-12-29',500,'c','v');
  CREATE TABLE payments(id,sale_id,paid_amount,remaining_amount,status);
@@ -48,6 +48,11 @@ test('closed register, branch, amount, replay and independent verification',asyn
  await assert.rejects(call('staff','collect',pay),/UNIQUE/);
  const data=await call('owner','report',report);
  assert.equal(data.receipts.length,1);
+ const kpi=await call('owner','insights');
+ assert.equal(kpi.collected,123.45);
+ assert.equal(kpi.costs,350);
+ assert.equal(kpi.revenue,500);
+ await assert.rejects(call('branch_mgr','insights'));
  assert.equal(data.dues[0].remaining_amount,376.55);
  const id=data.receipts[0].id;
  await assert.rejects(call('staff','verify',{id,reason:'counted'}));
