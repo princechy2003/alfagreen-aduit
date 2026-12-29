@@ -39,7 +39,7 @@ jobs:
       - run: node --test server/workforce.test.js server/finance.test.js server/dealer-controls.test.js
       - run: npm install --prefix server --ignore-scripts
       - run: npm install --prefix scripts --no-save playwright@1.56.1
-      - run: scripts/node_modules/.bin/playwright install --with-deps chromium
+      - run: google-chrome --version
       - run: node scripts/operations-ci.cjs
       - name: Restore fixture dump in an isolated MariaDB container
         env:
