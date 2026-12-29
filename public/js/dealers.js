@@ -54,7 +54,7 @@ function action(u) {
   if(incident)return incident+' · Waiting for importer review';
   if(u.sold_on)return '';
   return (!u.received?form("receive","","Confirm receipt"):form("sale",price("Retail NPR","retail")+input("Invoice","invoice"),"Record sale"))+
-    form('flag','<select name="topic"><option value="damage">Damage</option><option value="return">Return</option><option value="exchange">Exchange</option></select>'+input('Details','detail'),'Place on hold');
+    form('flag','<label>Issue<select name="topic"><option value="damage">Damage</option><option value="return">Return</option><option value="exchange">Exchange</option></select></label>'+input('Details','detail'),'Place on hold');
 }
 async function render() {
   if(!owner && !token()) {
@@ -76,7 +76,8 @@ async function render() {
   const byId=new Map(units.map(u=>[u.id,u]));
   const within=date=>date && date>=start && date<=end;
   app.innerHTML=`
-    <section><form data-task="filter">
+    <dialog id="vehicleActions" aria-labelledby="unitTitle"><button class="soft dismiss" type="button">Close</button><h2 id="unitTitle"></h2><div id="unitForms"></div></dialog>
+    <section class="dealerFilter"><form data-task="filter">
       ${owner?`<label>Dealer<select name="dealer"><option value="">All dealers</option>${dealers.map(d=>`<option value="${esc(d.id)}" ${d.id===dealer?"selected":""}>${esc(d.company)}</option>`).join("")}</select></label>`:""}
       ${input("From","start","date",`required value="${start}"`)}${input("Through","end","date",`required value="${end}"`)}
       <button>Apply</button><button type="button" id="print">Print report</button><button type="button" id="dealerCsv">Export inventory CSV</button>
@@ -90,14 +91,25 @@ async function render() {
     <section><p>Wholesale and retail are separate stages. Consignment enters wholesale on resale.</p>
     ${table(["Dealer","Chassis","Wholesale date","Wholesale","Retail date","Retail","Invoice"],units.filter(u=>within(u.wholesale_on)||within(u.sold_on)).map(u=>
       `<tr><td>${esc(u.company)}</td><td>${esc(u.chassis_number)}</td><td>${within(u.wholesale_on)?u.wholesale_on:"—"}</td><td>${within(u.wholesale_on)?money(u.price):"—"}</td><td>${within(u.sold_on)?u.sold_on:"—"}</td><td>${within(u.sold_on)?money(u.retail_price):"—"}</td><td>${within(u.sold_on)?esc(u.retail_invoice):"—"}</td></tr>`))}</section>
-    </div><div id="inventory"><h2>Current inventory and balances</h2>
+    </div><div id="inventory"><h2>Current inventory and balances</h2><p class="hint">Stock and dues reflect all dates. The period filter applies to sales and receipts.</p>
     <div class="row">${tile("In transit",t.transit)}${tile("In stock",t.stock)}${tile("Outstanding",money(t.due))}${tile("Overdue",money(t.overdue))}</div>
-    <section>${table(["Dealer / dispatch","Vehicle","Stage","Agreement","Price","Paid","Due","Due date","Action"],units.map(u=>
+    <section><h2>Vehicle register</h2>${table(["Dealer / dispatch","Vehicle","Stage","Agreement","Price","Paid","Due","Due date","Action"],units.map(u=>
       `<tr><td>${esc(u.company)}<br>${u.dispatched}</td><td>${esc(u.model)}<br>${esc(u.chassis_number)}</td>
       <td>${u.sold_on?"Sold":u.received?"In stock":"In transit"}</td><td>${esc(u.terms)}</td><td>${money(u.price)}</td>
-      <td>${money(u.paid)}</td><td>${u.wholesale_on?money(u.balance):"Pending"}</td><td>${u.due_on||"—"}${Number(u.balance)>0&&u.due_on&&u.due_on<data.today?" · OVERDUE":""}</td><td>${action(u)?'<details><summary>Manage</summary>'+action(u)+'</details>':'—'}</td></tr>`))}</section>
+      <td>${money(u.paid)}</td><td>${u.wholesale_on?money(u.balance):"Pending"}</td><td>${u.due_on||"—"}${Number(u.balance)>0&&u.due_on&&u.due_on<data.today?" · OVERDUE":""}</td><td>${action(u)?'<button type="button" data-unit="'+esc(u.id)+'">Manage</button>':'—'}</td></tr>`))}</section>
     </div><section id="settlements"><h2>Receipts in selected period</h2>${table(["Date","Dealer","Chassis","Receipt","Amount"],payments.filter(p=>within(p.paid_on)).map(p=>
       `<tr><td>${p.paid_on}</td><td>${esc(byId.get(p.unit_id)?.company)}</td><td>${esc(byId.get(p.unit_id)?.chassis_number)}</td><td>${esc(p.receipt)}</td><td>${money(p.amount)}</td></tr>`))}</section>`;
+  const dialog=document.querySelector('#vehicleActions');
+  dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{if(dialog.contains(notice))app.before(notice)});
+  app.querySelectorAll('[data-unit]').forEach(button=>button.onclick=()=>{
+    const unit=byId.get(button.dataset.unit);
+    dialog.querySelector('#unitTitle').textContent=unit.model+' · '+unit.chassis_number;
+    dialog.querySelector('#unitForms').innerHTML=action(unit);
+    dialog.querySelector('#unitTitle').after(notice);
+    notice.textContent='';
+    dialog.showModal();
+  });
   tabs(app.querySelector('#dealerTools,#results'),[['Inventory','#inventory'],['Sales','#results'],['Receipts','#settlements'],['Manage dealers','#dealerTools']],'dealerView');
   filterTable(document.querySelector('#inventory'),'Search chassis, model or dealer');
   filterTable(document.querySelector('#settlements'),'Find receipt');
@@ -131,6 +143,7 @@ app.onsubmit=async e=>{
       if(action==="create") dealer=result.dealer;
       notice.textContent="Saved";
     }
+    if(app.contains(notice))app.before(notice);
     await render();
   } catch(e) { notice.textContent=notice.textContent? "Saved. Refresh to update the report.":e.message; }
   finally { button.disabled=false; }
