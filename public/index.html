@@ -123,13 +123,13 @@
         <p id="topbarSub">Overview of stock, sales &amp; inquiries</p>
       </div>
       <div class="topbar-right">
-        <select id="branchSwitcher" style="display:none;padding:8px 10px;border-radius:99px;border:1.5px solid var(--border-md);background:var(--bg-2);color:var(--text);font-size:.8rem;"></select>
+        <select id="branchSwitcher" aria-label="Active branch" style="display:none;padding:8px 10px;border-radius:99px;border:1.5px solid var(--border-md);background:var(--bg-2);color:var(--text);font-size:.8rem;"></select>
         <div class="global-search-wrap" style="position:relative;">
-          <input type="text" id="globalSearchInput" placeholder="Search customers, stock, invoices…" style="min-width:220px;">
+          <input type="text" id="globalSearchInput" aria-label="Search showroom records" placeholder="Search customers, stock, invoices…" style="min-width:220px;">
           <div class="dropdown-panel" id="globalSearchDropdown"></div>
         </div>
         <div class="notif-wrap" style="position:relative;">
-          <button class="mobile-bar-menu mobile-bar-menu-secondary" id="notifBell" style="position:relative;">
+          <button class="mobile-bar-menu mobile-bar-menu-secondary" id="notifBell" aria-label="Notifications" style="position:relative;">
             <span data-lucide="bell"></span>
             <span class="notif-badge" id="notifBadge" style="display:none;">0</span>
           </button>
@@ -833,10 +833,10 @@
 
   <nav class="mobile-dock">
     <button class="mobile-nav-item active" data-panel="dashboard"><span data-lucide="layout-dashboard"></span><span>Home</span></button>
-    <button class="mobile-nav-item" data-panel="vehicles"><span data-lucide="car"></span><span>Stock</span></button>
-    <button class="mobile-nav-item" data-panel="inquiries"><span data-lucide="users"></span><span>Leads</span></button>
-    <button class="mobile-nav-item" data-panel="sales"><span data-lucide="receipt"></span><span>Sales</span></button>
-    <button class="mobile-nav-item" data-panel="rc"><span data-lucide="file-check-2"></span><span>RC</span></button>
+    <button class="mobile-nav-item" data-permission="stock" data-panel="vehicles"><span data-lucide="car"></span><span>Stock</span></button>
+    <button class="mobile-nav-item" data-permission="customers" data-panel="inquiries"><span data-lucide="users"></span><span>Leads</span></button>
+    <button class="mobile-nav-item" data-permission="sales" data-panel="sales"><span data-lucide="receipt"></span><span>Sales</span></button>
+    <button class="mobile-nav-item" data-permission="rc" data-panel="rc"><span data-lucide="file-check-2"></span><span>RC</span></button>
   </nav>
 </div>
 
