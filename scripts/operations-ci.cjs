@@ -20,6 +20,11 @@ async function check(){
   await query("INSERT INTO vehicles(id,chassis_number,model,branch_id) VALUES ('test-v','CI-001','Fixture','branch_itahari')");
   await query("INSERT INTO sales(id,invoice_number,vehicle_id,customer_id,sale_price,branch_id,sale_date) VALUES ('test-s','CI-001','test-v','test-c',500,'branch_itahari',?)",[today()]);
   const [p]=await query("SELECT id FROM payments WHERE sale_id='test-s'");
+  await query("INSERT INTO users(id,email,password_hash,full_name) VALUES ('staff-ui','fixture@example.invalid','disabled','Sample Employee')");
+  await query("INSERT INTO user_profiles(id,auth_user_id,email,full_name,role_id,branch_id) VALUES ('profile-ui','staff-ui','fixture@example.invalid','Sample Employee','sales_exec','branch_itahari')");
+  await query("INSERT INTO dealers(id,company,location,email,password_hash) VALUES ('dealer-ui','Sample Electric Mobility and Distribution','Itahari','dealer@example.invalid','disabled')");
+  await query("INSERT INTO vehicles(id,chassis_number,model,branch_id,status) VALUES ('dealer-v','CI-LONG-CHASSIS-123456789','Electric passenger van','central_warehouse','dealer_stock')");
+  await query("INSERT INTO dealer_units(id,dealer_id,vehicle_id,terms,price,due_on,dispatched,received,wholesale_on) VALUES ('unit-ui','dealer-ui','dealer-v','credit',1234567.89,?,?,?,?)",[today(),today(),today(),today()]);
   const app=require('../server/index');
   const server=app.listen(0,'127.0.0.1');
   await new Promise(resolve=>server.once('listening',resolve));
@@ -45,10 +50,10 @@ async function check(){
     page.setDefaultTimeout(12000);
     await page.route(/^https:\/\//,route=>route.abort());
     const capture=async name=>{
-      for(const width of [390,1440]){
+      for(const width of [360,390,768,1024,1440]){
         await page.setViewportSize({width,height:width===390?844:960});
         const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);
-        await page.screenshot({path:'ui-checks/'+name+'-'+width+'.png',animations:'disabled'});
+        if(width===390||width===1440)await page.screenshot({path:'ui-checks/'+name+'-'+width+'.png',animations:'disabled'});
         assert.ok(dimensions[0]<=dimensions[1]+1,name+' overflow '+dimensions);
       }
       await page.setViewportSize({width:390,height:844});
@@ -70,13 +75,20 @@ async function check(){
     await page.getByRole('button',{name:'Receipts',exact:true}).click();
     await page.getByPlaceholder('Search receipt register').fill('CI-001');
     await page.getByText('AG-'+data.receipts[0].number,{exact:true}).waitFor({timeout:10000});
+    await capture('receipts');
     await page.locator('[data-act=correct]').click();
     await page.locator('#decision[open]').waitFor();
     await page.getByRole('button',{name:'Cancel'}).click();
     await page.goto(url+'/staff.html');
     await page.locator('#alerts:not(:empty)').waitFor({timeout:10000});
     assert.equal(await page.locator('#camera').isVisible(),false);
+    await page.fill('#assign [name=due]',today());
+    await page.fill('#assign [name=text]','Check the chassis against the warehouse register and confirm the delivery paperwork.');
+    await page.click('#assign button');
+    await page.locator('#work article').first().waitFor();
     await capture('staff');
+    await page.getByRole('button',{name:'Schedules',exact:true}).click();
+    await capture('schedule');
     await page.getByRole('button',{name:'Leave',exact:true}).click();
     await page.locator('#leaveBox').waitFor();
     await page.getByRole('button',{name:'Attendance',exact:true}).click();
@@ -87,6 +99,10 @@ async function check(){
     await page.goto(url+'/dealers.html?owner=1');
     await page.locator('#inventory').waitFor();
     await capture('dealer');
+    await page.locator('[data-unit]').click();
+    await page.locator('#vehicleActions[open]').waitFor();
+    await capture('dealer-actions');
+    await page.click('.dismiss');
     await page.getByRole('button',{name:'Sales',exact:true}).click();
     await page.locator('#results').waitFor();
     await page.evaluate(()=>localStorage.removeItem('ag_auth_user'));
@@ -105,6 +121,11 @@ async function check(){
     await page.keyboard.press('Escape');
     await page.locator('#sidebar.open').waitFor({state:'detached'});
     await capture('dashboard');
+    await page.click('#imports .card>details>summary');
+    await page.click('#imports .add');
+    assert.equal(await page.locator('#imports .units [name=chassis]').count(),2);
+    await page.locator('#imports').scrollIntoViewIfNeeded();
+    await capture('shipments');
     await page.locator('[data-open-panel=payments]').click();
     await page.locator('#panel-payments.active').waitFor();
     await capture('payments');
