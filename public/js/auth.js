@@ -162,6 +162,11 @@ async function enterApp(isFreshLogin) {
     return;
   }
 
+  const destination = new URLSearchParams(location.search).get('desk');
+  if (['staff','finance'].includes(destination)) {
+    location.replace('/'+destination+'.html');
+    return;
+  }
   // ── Show the app shell ─────────────────────────────────────────
   document.getElementById("authScreen").classList.add("is-hidden");
   document.body.classList.remove("auth-page");
