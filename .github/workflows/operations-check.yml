@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     services:
       mariadb:
@@ -41,3 +41,17 @@ jobs:
       - run: npm install --prefix scripts --no-save playwright@1.56.1
       - run: scripts/node_modules/.bin/playwright install --with-deps chromium
       - run: node scripts/operations-ci.cjs
+      - name: Restore fixture dump in an isolated MariaDB container
+        env:
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$DB_CONTAINER" mariadb-dump -utest_erp -plocal_fixture --no-tablespaces --single-transaction --triggers alfa_ci > "$RUNNER_TEMP/snapshot.sql"
+          docker run -d --name restore-check -e MARIADB_RANDOM_ROOT_PASSWORD=yes -e MARIADB_USER -e MARIADB_PASSWORD -e MARIADB_DATABASE mariadb:10.11
+          for i in {1..30}; do
+            if docker exec restore-check healthcheck.sh --connect --innodb_initialized; then break; fi
+            sleep 2
+          done
+          docker exec -i restore-check mariadb -utest_erp -plocal_fixture alfa_ci < "$RUNNER_TEMP/snapshot.sql"
+          test "$(docker exec restore-check mariadb -utest_erp -plocal_fixture alfa_ci -Nse 'SELECT COUNT(*) FROM finance_receipts')" = 1
+          docker rm -f restore-check
