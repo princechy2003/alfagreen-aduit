@@ -30,7 +30,7 @@ function render(){
  const pending=requests.filter(r=>r.state==='pending').length;
  const unchecked=receipts.filter(r=>r.number&&!r.checked_by).length;
  const mismatches=days.filter(d=>d.counted!=null&&Number(d.expected)!==Number(d.counted)).length;
- const controls=selected?'<section id="registerTools"><h2>Cash register · '+name(selected)+'</h2><p>Open before recording payments. Enter actual cash paid out separately from expense approvals. Close using the row for that date.</p>'+btn('open',today,'Open today’s register')+'</section>':'';
+ const controls=selected?'<section id="registerTools"><h2>Cash register · '+name(selected)+'</h2><p>Open before recording payments. Enter actual cash paid out separately from expense approvals. Close using the row for that date.</p>'+(days.some(d=>d.workday===today)?'<b>Today’s register is listed below.</b>':btn('open',today,'Open today’s register'))+'</section>':'';
  const identifiers=new Set([...sales,...dues,...receipts,...expenses].map(r=>r.branch_id));
  const group=(rows,k)=>[...new Set(rows.map(r=>r[k]))].map(value=>[esc(value||'Unknown'),cash(total(rows.filter(r=>r[k]===value),'amount'))]);
  $('main').innerHTML='<div id="stats">'+stats.map(([s,v])=>'<article>'+s+'<b>'+cash(v)+'</b></article>').join('')+'</div>'+
@@ -74,12 +74,20 @@ let busy=false;
 async function run(fn){
  if(busy)return;
  busy=true;
- try{$('#msg').textContent='';await fn()}catch(e){$('#msg').textContent=e.message}finally{busy=false}
+ try{$('#msg').textContent='';await fn()}catch(e){
+   if(e.message==='Sign in through the ERP first.'){
+     localStorage.removeItem('ag_access_token');
+     location.replace('/?desk=finance');
+   }
+   $('#msg').textContent=e.message;
+ }finally{busy=false}
 }
 $('#filter').onsubmit=e=>{e.preventDefault();run(refresh)};
 $('#today').onclick=()=>run(async()=>{$('#start').value=$('#end').value=meta.today;await refresh()});
 $('#print').onclick=()=>print();
-$('#filter').onchange=()=>{$('main').textContent='Choose View period to load your selection.';};
+$('#filter').onchange=()=>{
+  $('main').innerHTML='<div class="empty">Choose View period to load your selection.</div>';
+};
 function decision(act,id){
  const d=$('#decision'),f=d.querySelector('form');
  const label={open:'Open cash register',close:'Close cash register',sign:'Review cash count',approve:'Approve request',reject:'Reject request',correct:'Request a reversal',verify:'Verify collection'}[act];
