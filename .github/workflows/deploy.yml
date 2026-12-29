@@ -22,10 +22,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Check server syntax
         run: node --check server/index.js
+
+      - name: Check operational workflows
+        run: node --test server/workforce.test.js server/finance.test.js server/dealer-controls.test.js
 
       - name: Install deploy dependencies
         run: npm ci --prefix scripts
@@ -42,5 +45,11 @@ jobs:
 
       - name: Check live site
         run: |
-          curl -sS --fail --max-time 30 --retry 5 --retry-delay 10 \
-            https://alfa.jagannathconstructionnepal.com/api/config
+          set -euo pipefail
+          for attempt in {1..10}; do
+            if curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/api/health | jq -e '.ok == true and .release == "operations-3"'; then
+              exit 0
+            fi
+            sleep 8
+          done
+          exit 1
