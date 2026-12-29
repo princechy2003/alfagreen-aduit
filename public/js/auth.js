@@ -121,18 +121,8 @@ async function _initAuthUI() {
   // ── Forgot password ────────────────────────────────────────────
   document.getElementById("forgotPwLink").addEventListener("click", async (e) => {
     e.preventDefault();
-    const email = document.getElementById("authEmail").value.trim();
-    if (!email) return toast('Enter your email above first, then click "Forgot password?"', "err");
-
-    try {
-      const { error } = await sb.auth.resetPasswordForEmail(email);
-      if (error) throw error;
-      okEl.textContent   = "Password reset email sent — check your inbox.";
-      okEl.style.display = "block";
-      // Log the request (no user session yet, so this fires without auth)
-    } catch (err) {
-      toast(err.message || "Could not send reset email.", "err");
-    }
+    okEl.textContent = 'Ask your branch manager or owner to verify your identity and reset your staff password from Employees. Never share a password here.';
+    okEl.style.display = 'block';
   });
 
   // ── Logout ─────────────────────────────────────────────────────

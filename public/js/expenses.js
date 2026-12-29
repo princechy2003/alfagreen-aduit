@@ -1,3 +1,4 @@
+import {finance,nepalDay,printReceipt} from "./finance.js";
 // ═══════════════════════════════════════════════════════════════════
 //  EXPENSES — Phase 2, Module 3
 // ═══════════════════════════════════════════════════════════════════
@@ -73,7 +74,6 @@ export function renderExpenses() {
       <td>
         <div class="button-row" style="flex-wrap:nowrap;">
           ${e.receipt_url ? `<a class="btn btn-outline btn-sm btn-icon" title="View receipt" href="${escapeHtml(e.receipt_url)}" target="_blank" rel="noopener"><span data-lucide="receipt"></span></a>` : ""}
-          <button class="btn btn-red btn-sm btn-icon" title="Delete" onclick="Expenses.remove('${e.id}')"><span data-lucide="trash-2"></span></button>
         </div>
       </td>
     </tr>`).join("") : emptyState("No expenses match your search.", 5);
@@ -87,7 +87,6 @@ export function renderExpenses() {
       <div class="record-copy">${escapeHtml(e.description || "")}</div>
       <div class="card-actions">
         ${e.receipt_url ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(e.receipt_url)}" target="_blank" rel="noopener">Receipt</a>` : ""}
-        <button class="btn btn-red btn-sm" onclick="Expenses.remove('${e.id}')">Delete</button>
       </div>
     </div>`).join("");
 
@@ -112,20 +111,22 @@ export function initExpenses() {
 
 function openNew() {
   document.getElementById("expenseForm").reset();
-  document.getElementById("expenseDate").value = todayISO();
+  document.getElementById("expenseDate").value = nepalDay();
+  document.getElementById("expenseDate").readOnly=true;
   if (document.getElementById("expenseBranch")) document.getElementById("expenseBranch").value = state.activeBranchId || (state.branches[0]?.id ?? "");
   selectedReceiptFile = null;
   openModal("modal-expense");
 }
 
-async function uploadReceiptIfNeeded(expenseId) {
-  if (!selectedReceiptFile) return null;
-  const ext = selectedReceiptFile.name.split(".").pop();
-  const path = `${expenseId}-${Date.now()}.${ext}`;
-  const { error } = await sb.storage.from("receipts").upload(path, selectedReceiptFile, { upsert: true });
-  if (error) { toast("Receipt upload failed: " + error.message, "err"); return null; }
-  const { data } = sb.storage.from("receipts").getPublicUrl(path);
-  return data.publicUrl;
+async function attachment(){
+  if(!selectedReceiptFile)return null;
+  if(selectedReceiptFile.size>1500000||!['image/jpeg','image/png','application/pdf'].includes(selectedReceiptFile.type))throw Error('Use a JPEG, PNG or PDF under 1.5 MB');
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(Error('Cannot read receipt'));
+    reader.readAsDataURL(selectedReceiptFile);
+  });
 }
 
 async function save(e) {
@@ -147,13 +148,8 @@ async function save(e) {
       created_by_name: access.profile?.full_name || access.profile?.email || null,
     };
 
-    const { data, error } = await sb.from("expenses").insert(payload).select().single();
-    if (error) throw error;
-
-    const receiptUrl = await uploadReceiptIfNeeded(data.id);
-    if (receiptUrl) await sb.from("expenses").update({ receipt_url: receiptUrl }).eq("id", data.id);
-
-    toast("Expense logged");
+    await finance({action:'expense',branch:payload.branch_id,category:category_id,amount,day:payload.expense_date,reason:payload.description,document:await attachment()});
+    toast('Expense submitted for independent approval');
     closeModal("modal-expense");
     await loadExpenses();
   } catch (err) {
@@ -161,14 +157,6 @@ async function save(e) {
   } finally {
     btn.disabled = false;
   }
-}
-
-async function remove(id) {
-  if (!confirm("Delete this expense record? This cannot be undone.")) return;
-  const { error } = await sb.from("expenses").update({ deleted_at: new Date().toISOString() }).eq("id", id);
-  if (error) return toast(error.message, "err");
-  toast("Expense deleted");
-  await loadExpenses();
 }
 
 function exportExpenses() {
@@ -179,4 +167,3 @@ function exportExpenses() {
   );
 }
 
-window.Expenses = { remove };

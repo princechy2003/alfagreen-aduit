@@ -1,0 +1,52 @@
+const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
+const {chromium}=require('playwright');
+const {ensureSchema}=require('../server/init-schema');
+const {pool,query}=require('../server/db');
+const {signToken}=require('../server/auth');
+const {today}=require('../server/dealers');
+async function check(){
+  assert.equal(process.env.MARIADB_DATABASE,'alfa_ci');
+  assert.equal(process.env.MARIADB_HOST,'127.0.0.1');
+  assert.equal(process.env.NODE_ENV,'test');
+  const [db]=await query('SELECT DATABASE() AS current_db');
+  assert.equal(db.current_db,'alfa_ci');
+  assert.equal((await query('SHOW TABLES')).length,0);
+  await ensureSchema();
+  await ensureSchema();
+  const [owner]=await query("SELECT auth_user_id AS id FROM user_profiles WHERE role_id='owner' LIMIT 1");
+  assert.ok(owner.id);
+  await query("INSERT INTO customers(id,full_name,branch_id) VALUES ('test-c','Fixture','branch_itahari')");
+  await query("INSERT INTO vehicles(id,chassis_number,model,branch_id) VALUES ('test-v','CI-001','Fixture','branch_itahari')");
+  await query("INSERT INTO sales(id,invoice_number,vehicle_id,customer_id,sale_price,branch_id,sale_date) VALUES ('test-s','CI-001','test-v','test-c',500,'branch_itahari',?)",[today()]);
+  const [p]=await query("SELECT id FROM payments WHERE sale_id='test-s'");
+  const app=require('../server/index');
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  let browser;
+  try{
+    const url='http://127.0.0.1:'+server.address().port;
+    const token=signToken(owner.id);
+    const post=async(body)=>fetch(url+'/api/finance',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+    assert.equal((await (await fetch(url+'/api/health')).json()).ok,true);
+    assert.equal((await post({action:'open',branch:'branch_itahari',opening:'10'})).status,200);
+    const take=()=>post({action:'collect',id:p.id,day:today(),amount:'300',method:'cash',request:randomUUID()});
+    assert.deepEqual((await Promise.all([take(),take()])).map(r=>r.status).sort(),[200,400]);
+    const [balance]=await query("SELECT remaining_amount FROM payments WHERE sale_id='test-s'");
+    assert.equal(Number(balance.remaining_amount),200);
+    browser=await chromium.launch();
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    await page.addInitScript(t=>localStorage.setItem('ag_access_token',t),token);
+    await page.goto(url+'/finance.html');
+    await page.getByText('AG-1',{exact:true}).waitFor({timeout:10000});
+    await page.goto(url+'/staff.html');
+    await page.locator('#alerts:not(:empty)').waitFor({timeout:10000});
+    assert.equal(await page.locator('#camera').isVisible(),false);
+    await page.fill('[name=label]','Itahari');
+    page.on('dialog',dialog=>dialog.accept());
+    await page.click('#devices form button');
+    await page.locator('#deviceState').filter({hasText:'Assigned to Itahari'}).waitFor({timeout:10000});
+    console.log('Schema, upgrade, concurrent collections, payment trigger and mobile-width screens passed');
+  }finally{await browser?.close();server.close()}
+}
+check().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>pool.end());

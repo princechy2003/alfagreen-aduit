@@ -60,8 +60,9 @@ app.get('/api/health', async (req,res) => {
   res.set('Cache-Control','no-store');
   try {
     if (!await migration) return res.status(503).json({ok:false,stage:failureStage});
+    await query('SELECT f.entry_id FROM finance_receipts f JOIN finance_requests r ON r.id=f.request_id JOIN finance_days d ON d.branch_id=r.branch_id LIMIT 0');
     await query('SELECT v.id FROM vehicles v JOIN import_units i ON i.vehicle_id=v.id JOIN dealer_units d ON d.vehicle_id=v.id LIMIT 0');
-    res.json({ok:true,release:'dealer-2'});
+    res.json({ok:true,release:'operations-3'});
   } catch { res.status(503).json({ok:false,stage:'database'}); }
 });
 
@@ -129,8 +130,7 @@ app.get('/api/auth/me', authenticate, requireActiveAccess, async (req, res) => {
 });
 
 app.post('/api/auth/reset-password', async (req, res) => {
-  // simplified: just return ok
-  res.json({ ok: true });
+  res.status(409).json({error:'Contact your authorised account manager for an identity-verified password reset.'});
 });
 
 // ---- Generic query (replaces supabase .from()) ----
@@ -188,6 +188,8 @@ app.get('/api/storage/public-url', authenticate, requireActiveAccess, (req, res)
 
 const { move, HQ } = require('./dispatch');
 require('./dealer-routes')(app);
+require('./finance').mount(app,authenticate,requireActiveAccess,require('./db').pool);
+require('./workforce').mount(app,authenticate,requireActiveAccess,query);
 const imports = require('./imports');
 app.post('/api/imports', authenticate, requireRole('Owner'), async (req, res) => {
   try {
@@ -321,6 +323,8 @@ app.post('/api/create-staff-account', authenticate, requirePermission('employees
 app.post('/api/reset-staff-password', authenticate, requirePermission('employees'), async (req, res) => {
   try {
     const { user_id, auth_user_id, new_password } = req.body || {};
+    if(typeof new_password!=='string'||new_password.length<12||Buffer.byteLength(new_password)>72)
+      return res.status(400).json({error:'Use at least 12 characters and at most 72 bytes'});
     const targetId = auth_user_id || user_id;
     const targetRows = await query(
       `SELECT up.*, r.name AS role_name

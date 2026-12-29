@@ -1,3 +1,4 @@
+import {finance,nepalDay,printReceipt} from "./finance.js";
 // ═══════════════════════════════════════════════════════════════════
 //  PAYMENTS — Phase 2, Module 6
 //  Every sale automatically gets a payments header row (DB trigger).
@@ -11,6 +12,7 @@ import { access } from "./rbac.js";
 
 const STATUS_BADGE = { paid: "badge-green", advance: "badge-amber", remaining: "badge-red", cancelled: "badge-gray" };
 let activeTab = "all";
+let request;
 let currentPaymentId = null;
 
 export async function loadPayments() {
@@ -87,7 +89,9 @@ async function openPaymentModal(paymentId) {
     `${p.sales?.invoice_number || ""} · ${p.sales?.customers?.full_name || ""} · Remaining ${money(p.remaining_amount)}`;
   document.getElementById("paymentEntryAmount").value = "";
   document.getElementById("paymentEntryAmount").max = p.remaining_amount;
-  document.getElementById("paymentEntryDate").value = todayISO();
+  request=crypto.randomUUID();
+  document.getElementById("paymentRef").value="";
+  document.getElementById("paymentEntryDate").value = nepalDay();
   document.getElementById("paymentEntryType").value = "cash";
   document.getElementById("paymentEntryNotes").value = "";
 
@@ -118,11 +122,14 @@ async function recordPayment(e) {
       created_by: access.profile?.auth_user_id || null,
       created_by_name: access.profile?.full_name || access.profile?.email || null,
     };
-    const { error } = await sb.from("payment_history").insert(payload);
-    if (error) throw error;
-
-    toast("Payment recorded");
+    const r=await finance({action:'collect',request,id:currentPaymentId,amount,method:payload.payment_type,day:payload.payment_date,reference:document.getElementById('paymentRef').value,notes:payload.notes});
     closeModal("modal-payment");
+    const dialog=document.createElement('dialog');
+    dialog.innerHTML='<h2>Alfa Green · Receipt AG-'+r.number+'</h2><p>Invoice '+escapeHtml(r.invoice)+' · '+r.day+'</p><h3>NPR '+r.amount+' · '+escapeHtml(r.method)+'</h3><p>Collected by '+escapeHtml(r.collector)+'</p><button>Print receipt</button> <form method="dialog"><button>Done</button></form>';
+    document.body.append(dialog);
+    dialog.querySelector('button').onclick=()=>printReceipt(dialog);
+    dialog.onclose=()=>dialog.remove();
+    dialog.showModal();
     await loadPayments();
   } catch (err) {
     toast(err.message, "err");

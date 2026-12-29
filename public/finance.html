@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finance desk · Alfa Green</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.55 system-ui;margin:0 auto;max-width:1250px;padding:24px;background:#f0f5f3;color:#123d32}
+h1,h2,p{margin:6px 0 12px}a{color:#146653}section,article{background:white;padding:18px;margin:14px 0;border-radius:12px;overflow:auto}
+label{display:inline-grid;margin:4px}button,select,input{max-width:100%;font:inherit;border:1px solid #bdd1c9;border-radius:7px;padding:8px;background:white}button{cursor:pointer;color:white;background:#11674f;margin:3px}button:disabled{opacity:.6}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}b{display:block;font-size:1.25rem}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:9px;border-bottom:1px solid #e1ece7;white-space:nowrap}th{color:#377660}strong,#msg{color:#9d4116}#msg{position:sticky;top:0;background:#fff6db;z-index:2}
+@media print{button,form,nav,#msg{display:none}section{overflow:visible}body,table{font-size:9px;padding:0}td,th{white-space:normal;padding:2px}}
+</style>
+<nav><a href="/">← ERP</a> · <a href="/staff.html">Staff desk</a> · <a href="/dealers.html?owner=1">Dealer reporting</a></nav>
+<h1>Finance desk</h1>
+<p>Showroom activity in NPR · Nepal business dates. Dealer transactions are reported separately.</p>
+<p role="status" id="msg"></p>
+<section id="filters" hidden><form id="filter"><label>Branch<select id="branch"></select></label>
+<label>From<input id="start" type="date" required></label><label>Through<input id="end" type="date" required></label>
+<button>View period</button><button type="button" id="today">Today</button><button type="button" id="print">Print</button></form></section>
+<main></main>
+<script type="module" src="/js/finance-desk.js"></script></html>

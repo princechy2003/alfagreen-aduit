@@ -60,4 +60,4 @@ export const NAV_GROUPS = [
   },
 ];
 
-export const LEGACY_APP_URL = "http://localhost:4000";
+export const LEGACY_APP_URL = "https://alfa.jagannathconstructionnepal.com";
