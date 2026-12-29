@@ -42,18 +42,55 @@ async function check(){
     const page=await browser.newPage({viewport:{width:390,height:844}});
     page.on('pageerror',e=>console.error(e.message));
     page.on('response',r=>{if(!r.ok()) console.error(r.status(),new URL(r.url()).pathname)});
+    page.setDefaultTimeout(12000);
+    await page.route(/^https:\/\//,route=>route.abort());
+    const capture=async name=>{
+      for(const width of [390,1440]){
+        await page.setViewportSize({width,height:width===390?844:960});
+        const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);
+        await page.screenshot({path:'ui-checks/'+name+'-'+width+'.png',animations:'disabled'});
+        assert.ok(dimensions[0]<=dimensions[1]+1,name+' overflow '+dimensions);
+      }
+      await page.setViewportSize({width:390,height:844});
+    };
+    await page.goto(url+'/');
+    await page.locator('#authForm').waitFor();
+    await page.locator('.reveal').click();
+    assert.equal(await page.locator('#authPassword').getAttribute('type'),'text');
+    await capture('sign-in');
+    await page.goto(url+'/dealers.html');
+    await page.locator('[data-task=login]').waitFor();
+    await capture('dealer-sign-in');
     await page.addInitScript(t=>localStorage.setItem('ag_access_token',t),token);
     await page.goto(url+'/finance.html');
     await page.waitForLoadState('networkidle');
     console.log((await page.locator('body').innerText()).slice(0,1200));
+    await capture('finance');
+    await page.getByRole('button',{name:'Receipts',exact:true}).click();
     await page.getByText('AG-'+data.receipts[0].number,{exact:true}).waitFor({timeout:10000});
+    await page.locator('[data-act=correct]').click();
+    await page.locator('#decision[open]').waitFor();
+    await page.getByRole('button',{name:'Cancel'}).click();
     await page.goto(url+'/staff.html');
     await page.locator('#alerts:not(:empty)').waitFor({timeout:10000});
     assert.equal(await page.locator('#camera').isVisible(),false);
+    await capture('staff');
+    await page.getByRole('button',{name:'Leave',exact:true}).click();
+    await page.locator('#leaveBox').waitFor();
+    await page.getByRole('button',{name:'Attendance',exact:true}).click();
     await page.fill('[name=label]','Itahari');
     page.on('dialog',dialog=>dialog.accept());
     await page.click('#devices form button');
     await page.locator('#deviceState').filter({hasText:'Assigned to Itahari'}).waitFor({timeout:10000});
+    await page.goto(url+'/dealers.html?owner=1');
+    await page.locator('#inventory').waitFor();
+    await capture('dealer');
+    await page.getByRole('button',{name:'Sales',exact:true}).click();
+    await page.locator('#results').waitFor();
+    await page.goto(url+'/');
+    await page.locator('#shell:not(.is-hidden)').waitFor();
+    await page.waitForLoadState('networkidle');
+    await capture('dashboard');
     console.log('Schema, upgrade, concurrent collections, payment trigger and mobile-width screens passed');
   }finally{await browser?.close();server.close()}
 }
