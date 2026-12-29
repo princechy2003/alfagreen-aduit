@@ -227,3 +227,15 @@ body{font-family:var(--ui);font-variant-numeric:tabular-nums}
  .desk :is(.tile,#stats article){padding:13px}
  .desk :is(.tile strong,#stats b){font-size:18px}
 }
+
+@media(max-width:760px){
+ .shortcuts{display:grid;grid-template-columns:1fr 1fr;max-width:300px}
+ .shortcuts .btn{justify-content:center}
+ #panel-dashboard .stats-grid:not(#ownerInsights)>.stat-card:last-child:nth-child(odd){grid-column:1/-1}
+ .desk form[data-task=filter]>button:not([type]){grid-column:1/-1}
+}
+@media(max-width:959px){
+ .mobile-dock{grid-template-columns:repeat(auto-fit,minmax(46px,1fr))}
+ [data-theme=dark] .mobile-nav-item.active{color:#acf1bf}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
