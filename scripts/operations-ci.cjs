@@ -99,6 +99,11 @@ async function check(){
     await page.click('#authSubmit');
     await page.locator('#shell:not(.is-hidden)').waitFor();
     await page.waitForLoadState('networkidle');
+    await page.locator('#kpiTodaySales').filter({hasText:/500/}).waitFor();
+    await page.click('#mobileMenuBtn');
+    await page.locator('#sidebar.open').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#sidebar.open').waitFor({state:'detached'});
     await capture('dashboard');
     await page.locator('[data-open-panel=payments]').click();
     await page.locator('#panel-payments.active').waitFor();
