@@ -200,9 +200,11 @@
         </div>
         <div class="stats-grid" style="margin-top:-8px;" id="ownerInsights">
           <a class="stat-card" href="/dealers.html?owner=1">Dealer network · Stock, collections and annual reports →</a>
+          <a class="stat-card teal" href="/finance.html"><div class="stat-val" id="kpiCollected">…</div><div class="stat-lbl">Today’s net collections</div></a>
+          <a class="stat-card amber" href="/finance.html"><div class="stat-val" id="kpiOutstanding">…</div><div class="stat-lbl">Outstanding now</div></a>
           <div class="stat-card teal" data-icon="REV"><div class="stat-val" id="kpiMonthRevenue">Rs. 0.00</div><div class="stat-lbl">Monthly Revenue</div></div>
           <div class="stat-card amber" data-icon="EXP"><div class="stat-val" id="kpiMonthExpenses">Rs. 0.00</div><div class="stat-lbl">Monthly Expenses</div></div>
-          <div class="stat-card" data-icon="NET"><div class="stat-val" id="kpiMonthProfit">Rs. 0.00</div><div class="stat-lbl">Monthly Profit</div></div>
+          <div class="stat-card" data-icon="NET"><div class="stat-val" id="kpiMonthProfit">Rs. 0.00</div><div class="stat-lbl">Estimated showroom margin after expenses</div></div>
         </div>
         <div id="imports"></div>
         <div class="charts-grid">
@@ -457,7 +459,7 @@
             <div id="conversionFunnel"></div>
           </div>
           <div class="card" id="profitTrendWrap">
-            <div class="card-title">Revenue, expenses &amp; profit — last 6 months</div>
+            <div class="card-title">Sales and approved expenses · six months before vehicle costs</div>
             <div class="chart-wrap"><canvas id="profitTrendChart"></canvas></div>
           </div>
           <div class="charts-grid">
