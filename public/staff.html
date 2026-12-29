@@ -1,20 +1,21 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Staff desk · Alfa Green</title>
-<link rel="stylesheet" href="/css/showroom.css"><link rel="icon" href="/mark.svg"></head><body class="desk"><header id="workspace"></header><div class="wrap"><p id="message" role="status"></p>
+<link rel="stylesheet" href="/css/showroom.css"><link rel="icon" href="/mark.svg"></head><body class="desk people"><header id="workspace"></header><div class="wrap"><p id="message" role="status"></p>
 <div class="period"><label>Reporting month<input type="month" id="period"></label><div id="alerts" role="status"></div></div>
- <div id="worklist">
+ <div id="workArea"><div id="worklist">
  <div class="toolbar"><h2>Tasks and reports</h2><label>Show<select id="stateFilter"><option value="">All work</option><option value="open">Open</option><option value="submitted">Awaiting review</option><option value="approved">Approved</option><option value="returned">Returned</option></select></label></div>
- <div id="work"></div></div>
+ <div id="work"></div></div><aside><section id="assign" hidden><h2>Assign task</h2><form data-action="assign"><label>Assign to<select name="person" required></select></label><label>Due date<input name="due" type="date" required></label><label class="wide">Task details<textarea name="text" rows="2" required maxlength="2000" placeholder="What needs to be done?"></textarea></label><button>Assign</button></form></section>
+<section id="report" hidden><h2>Daily report</h2><form data-action="report"><textarea rows="3" name="text" aria-label="Daily report" placeholder="Work completed and blockers" required></textarea><button>Send report</button></form></section></aside></div>
  <section id="devices" hidden><h2>Shared attendance camera</h2><p id="deviceState"></p>
-<form data-action="enroll"><input name="label" maxlength="80" required placeholder="Device name"><button>Assign this browser</button></form>
+<form data-action="enroll"><label>Device name<input name="label" maxlength="80" required placeholder="e.g. Reception tablet"></label><button>Assign this browser</button></form>
 <button id="revoke">Revoke assignment</button></section>
 <section id="overview"><h2>Staff performance</h2><div id="summary"></div></section>
 <section id="plans" hidden><h2>Staff schedule</h2>
-<form data-action="plan"><select name="person" required aria-label="Staff"></select><select name="supervisor" aria-label="Reporting manager"></select>
-<input name="department" maxlength="100" required placeholder="Department">
+<form data-action="plan"><label>Employee<select name="person" required></select></label><label>Reporting manager<select name="supervisor"></select></label>
+<label>Department<input name="department" maxlength="100" required placeholder="e.g. Sales"></label>
 <label>Start <input name="start" type="time" required></label><label>End <input name="end" type="time" required></label>
-<div id="days"></div><button>Save schedule</button></form></section>
-<section id="leaveBox"><h2>Leave requests</h2><form data-action="leave" hidden><label>From <input type="date" name="first" required></label><label>Through <input type="date" name="last" required></label><input name="text" required placeholder="Reason"><button>Request leave</button></form><div id="leaves"></div></section>
+<b class="wide">Working days</b><div id="days"></div><button>Save schedule</button></form></section>
+<section id="leaveBox"><h2>Leave requests</h2><form data-action="leave" hidden><label>From <input type="date" name="first" required></label><label>Through <input type="date" name="last" required></label><label>Reason<input name="text" required placeholder="Reason for leave"></label><button>Request leave</button></form><div id="leaves"></div></section>
 <section id="clock"  hidden><h2>Attendance · Nepal time</h2>
 <p>Your photo is visible to you, branch management and the owner for seven days. Ask your manager for a device entry if you cannot use the camera.</p>
 <button id="camera">Open camera</button><div id="capture" hidden><video playsinline autoplay muted></video><br>
@@ -22,8 +23,7 @@
 <section id="manual" hidden><h2>K40 Pro · manual entry</h2>
 <form data-action="k40"><input name="pin" required placeholder="Device user ID" inputmode="numeric"><input type="datetime-local" name="local" required step="1"><select name="direction"><option>in</option><option>out</option></select><button>Record verified punch</button></form></section>
 <section id="attendance" hidden><h2>Monthly attendance</h2><div id="records"></div></section>
-<section id="assign" hidden><h2>Assign task</h2><form data-action="assign"><select name="person" required></select><label>Due date<input name="due" type="date" required></label><input name="text" placeholder="Task details" required><button>Assign</button></form></section>
-<section id="report" hidden><h2>Daily report</h2><form data-action="report"><textarea rows="3" name="text" aria-label="Daily report" placeholder="Work completed and blockers" required></textarea><button>Send report</button></form></section>
+
 
 </div><script type="module">
 import {desk,tabs} from '/js/workspace.js';
@@ -91,7 +91,12 @@ async function refresh(){
  $('#period').value||=today.slice(0,7);
  const month=$('#period').value;
  const options=people.filter(p=>p.id!==me).map(p=>'<option value="'+esc(p.id)+'">'+name(p.id)+'</option>').join('');
- document.querySelectorAll('select[name=person]').forEach(el=>el.innerHTML=options);
+ document.querySelectorAll('select[name=person]').forEach(el=>el.innerHTML=options||'<option value="">No staff available</option>');
+ for(const form of [$('#assign form'),$('#plans form')]){
+   for(const c of form.elements)c.disabled=!options;
+   form.parentElement.querySelector('.hint')?.remove();
+   if(!options)form.before(Object.assign(document.createElement('p'),{className:'hint',textContent:'Add an active staff account under Employees to continue.'}));
+ }
  const plan=$('form[data-action=plan]');
  function fill(){
    const f=plan.elements,p=people.find(p=>p.id===f.person.value);
@@ -123,11 +128,11 @@ async function refresh(){
  $('#work').innerHTML=work.map(w=>{
  const submit=w.person===me&&['open','returned'].includes(w.state);
  const review=manager&&w.person!==me&&w.state==='submitted';
- return '<article data-state="'+esc(w.state)+'"><b>'+name(w.person)+'</b> · '+(w.kind==='assign'?'Task':'Report')+' · '+esc(w.due)+' <span class="pill">'+esc(w.state)+'</span>'+(w.kind==='assign'&&w.due<today&&['open','returned'].includes(w.state)?' <strong>Overdue</strong>':'')+'<p>'+esc(w.description)+'</p>'+esc(w.evidence||'')+'<br>'+esc(w.feedback||'')+((submit||review)?'<form data-id="'+esc(w.id)+'"><input required name="text" placeholder="'+(submit?'Completion details':'Review notes')+'">'+(submit?'<button value="submit">Submit</button>':'<button value="approve">Approve</button><button value="return">Return</button>')+'</form>':'')+'</article>';
+ return '<article data-state="'+esc(w.state)+'"><b>'+name(w.person)+'</b> · '+(w.kind==='assign'?'Task':'Report')+' · '+esc(w.due)+' <span class="pill">'+esc(w.state)+'</span>'+(w.kind==='assign'&&w.due<today&&['open','returned'].includes(w.state)?' <strong>Overdue</strong>':'')+'<p>'+esc(w.description)+'</p>'+(w.evidence?'<p>Completion · '+esc(w.evidence)+'</p>':'')+(w.feedback?'<p>Review · '+esc(w.feedback)+'</p>':'')+((submit||review)?'<form data-id="'+esc(w.id)+'"><input required name="text" placeholder="'+(submit?'Completion details':'Review notes')+'">'+(submit?'<button value="submit">Submit</button>':'<button value="approve">Approve</button><button value="return">Return</button>')+'</form>':'')+'</article>';
  }).join('')+'<div id="noWork" class="empty">No matching tasks or reports.</div>';
  filterWork();
  document.querySelector('.views')?.remove();
- tabs($('#worklist'),[['Work','#worklist,#assign,#report'],['Performance','#overview'],['Leave','#leaveBox'],['Schedules','#plans'],['Attendance','#devices,#clock,#manual,#attendance']],'staffView');
+ tabs($('#workArea'),[['Work','#workArea'],['Performance','#overview'],['Leave','#leaveBox'],['Schedules','#plans'],['Attendance','#devices,#clock,#manual,#attendance']],'staffView');
  for(const el of document.querySelectorAll('input[placeholder]:not([aria-label])'))el.setAttribute('aria-label',el.placeholder);
 
 }
@@ -156,7 +161,7 @@ window.onpagehide=stop;
 $('#camera').onclick=()=>run(async()=>{
  stop();video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('#capture').hidden=false;
 });
-document.onclick=e=>run(async()=>{
+document.addEventListener('click',e=>{if(!e.target.matches('[data-photo],[data-punch]'))return;run(async()=>{
  const {photo,punch}=e.target.dataset;
  if(photo){
  const img=document.createElement('img');img.src=(await api({action:'photo',id:photo})).photo;
@@ -172,6 +177,6 @@ document.onclick=e=>run(async()=>{
  await api({action:'mobile',direction:punch,photo:image,stamp,signature});
  await refresh();
  }
-});
+});});
 run(refresh);
 </script></html>
