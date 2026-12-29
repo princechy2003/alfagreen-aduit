@@ -41,7 +41,10 @@ export function tabs(el,items,key){
  for(const [i,[title]] of groups.entries()){
   const button=document.createElement('button');
   button.type='button';button.textContent=title;
-  button.onclick=()=>choose(i);
+  button.onclick=()=>{
+    choose(i);
+    if(key==='staffView'&&title!=='Attendance')document.getElementById('stop')?.click();
+  };
   bar.append(button);
  }
  if(groups.length)choose(Math.max(0,groups.findIndex(([title])=>title===sessionStorage.getItem(key))));
@@ -81,6 +84,23 @@ if(document.querySelector('#authForm')){
  });
  document.querySelectorAll('[data-open-panel]').forEach(el=>el.onclick=()=>{
    document.querySelector('.nav-item[data-panel="'+el.dataset.openPanel+'"]')?.click();
+ });
+ const sidebar=document.querySelector('#sidebar'),menu=document.querySelector('#mobileMenuBtn');
+ const narrow=matchMedia('(max-width:959px)');
+ function syncMenu(){
+   const open=sidebar.classList.contains('open');
+   sidebar.inert=narrow.matches&&!open;
+   menu.setAttribute('aria-expanded',String(open));
+   if(open)sidebar.querySelector('.nav-item.active')?.focus();
+ }
+ new MutationObserver(syncMenu).observe(sidebar,{attributes:true,attributeFilter:['class']});
+ narrow.addEventListener('change',syncMenu);
+ syncMenu();
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&sidebar.classList.contains('open')){
+    document.querySelector('#sidebarOverlay').click();
+    menu.focus();
+  }
  });
  document.querySelector('#notifBellMobile')?.setAttribute('aria-label','Notifications');
  document.querySelector('#mobileThemeToggle')?.setAttribute('aria-label','Change theme');
