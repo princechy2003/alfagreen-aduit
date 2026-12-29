@@ -285,7 +285,7 @@ function renderProfitTrend(sales) {
         datasets: [
           { label: "Revenue", data: revenue, backgroundColor: "#2563b8", borderRadius: 6 },
           { label: "Expenses", data: expenses, backgroundColor: "#c03a2b", borderRadius: 6 },
-          { label: "Profit", data: profit, type: "line", borderColor: "#44784f", backgroundColor: "#44784f", tension: 0.35 },
+          { label: "Sales less expenses (before vehicle cost)", data: profit, type: "line", borderColor: "#44784f", backgroundColor: "#44784f", tension: 0.35 },
         ],
       },
       options: {
