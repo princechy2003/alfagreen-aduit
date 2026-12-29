@@ -694,6 +694,8 @@ async function handleQuery(req, res) {
       : 'select';
 
     const access = req.access;
+    if(op!=='select' && ['payment_history','payments','expenses','sales'].includes(table))
+      return res.status(403).json({error:'Use the sale form, collection form or finance review workflow.'});
     const selfProfileSelect = table === 'user_profiles' && op === 'select' && isSelfProfileSelect(req, filters);
 
     if (!access || !access.profile) {
