@@ -204,3 +204,26 @@ body{font-family:var(--ui);font-variant-numeric:tabular-nums}
  .desk :is(#stats article,.row .tile):first-child,.desk :is(#stats article,.row .tile):first-child *{color:black;background:white}
  .desk .wrap{width:100%}
 }
+.desk .ag-sign h2{font-size:clamp(30px,3vw,43px);letter-spacing:-.052em;margin:12px 0 10px;line-height:1.14}
+.desk .ag-sign p:not([role]){margin-bottom:26px}
+.desk .ag-sign .overline{color:var(--green)}
+.desk .ag-sign a{color:var(--green)}
+.ag-sign .reveal:hover{background:#ecf6f1;color:var(--ink)}
+.desk .ag-sign .reveal{min-height:44px}
+.signing #notice:empty{display:none}
+.desk :is(#stats,.row)>:last-child:nth-child(3){grid-column:auto}
+#worklist .toolbar label{display:flex;align-items:center;gap:9px}
+.desk .scroll:focus-visible{outline-offset:-2px}
+@media(max-width:850px){
+ .ag-scene:before{background:linear-gradient(90deg,#d4eee2 0%,#d4eee2 calc(100% - 231px),transparent calc(100% - 115px))}
+ .ag-scene .ag-logo{background:#d4eee2ed;padding:4px 9px 4px 3px;border-radius:10px}
+ .mast nav a{padding-inline:9px}
+}
+@media(max-width:520px){
+ #worklist .toolbar{align-items:start;flex-direction:column;gap:0}
+ #worklist .toolbar label{width:100%}
+ .desk :is(#print,#dealerCsv){grid-column:1/-1}
+ .desk .row>.tile:last-child:nth-child(3){grid-column:1/-1}
+ .desk :is(.tile,#stats article){padding:13px}
+ .desk :is(.tile strong,#stats b){font-size:18px}
+}
