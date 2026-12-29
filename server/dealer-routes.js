@@ -20,7 +20,7 @@ function route(fn) {
 async function handle(actor,b) {
   if(b.action!=='list') return change(pool,actor,b,hashPassword);
   const owner=!!actor.ownerId;
-  const projection='SELECT id,company,location,email,active FROM dealers';
+  const projection='SELECT id,company,location,email,active,(SELECT ceiling FROM dealer_limits WHERE dealer_id=dealers.id) AS ceiling FROM dealers';
   const dealers=owner?await query(projection+' ORDER BY company'):await query(projection+' WHERE id=? AND active=1 AND session_version=?',[actor.dealerId,actor.version]);
   check(owner || dealers.length,'Sign in again',401);
   const dealer=owner?b.dealer:actor.dealerId;
@@ -38,8 +38,8 @@ async function handle(actor,b) {
     await db.beginTransaction();
     const [units]=await db.execute(`SELECT u.id,u.dealer_id,u.terms,u.price,u.retail_invoice,u.retail_price,
       CAST(u.dispatched AS CHAR) dispatched, CAST(u.received AS CHAR) received, CAST(u.wholesale_on AS CHAR) wholesale_on,
-      CAST(u.sold_on AS CHAR) sold_on,CAST(u.due_on AS CHAR) due_on,v.chassis_number,v.model,d.company
-      FROM dealer_units u JOIN vehicles v ON v.id=u.vehicle_id JOIN dealers d ON d.id=u.dealer_id`+where+' ORDER BY u.dispatched DESC,u.id',params);
+      CAST(u.sold_on AS CHAR) sold_on,CAST(u.due_on AS CHAR) due_on,v.chassis_number,v.model,d.company,x.topic,x.detail
+      FROM dealer_units u JOIN vehicles v ON v.id=u.vehicle_id JOIN dealers d ON d.id=u.dealer_id LEFT JOIN dealer_cases x ON x.unit_id=u.id AND x.state='pending'`+where+' ORDER BY u.dispatched DESC,u.id',params);
     const [payments]=await db.execute(`SELECT p.unit_id,p.amount,p.receipt,CAST(p.paid_on AS CHAR) paid_on
       FROM dealer_payments p JOIN dealer_units u ON u.id=p.unit_id`+where+' ORDER BY p.paid_on DESC',params);
     await db.commit();
@@ -58,7 +58,7 @@ async function handle(actor,b) {
         summary.push({company:group.company,...report(group.units,group.payments,start,end).totals});
       }
     }
-    return {dealers,available,start,end,summary,...report(units,payments,start,end)};
+    return {today:today(),dealers,available,start,end,summary,...report(units,payments,start,end)};
   } catch(e) { await db.rollback(); throw e; }
   finally { db.release(); }
 }
