@@ -57,6 +57,7 @@ async function check(){
     await page.locator('#authForm').waitFor();
     await page.locator('.reveal').click();
     assert.equal(await page.locator('#authPassword').getAttribute('type'),'text');
+    await page.locator('.reveal').click();
     await capture('sign-in');
     await page.goto(url+'/dealers.html');
     await page.locator('[data-task=login]').waitFor();
@@ -67,6 +68,7 @@ async function check(){
     console.log((await page.locator('body').innerText()).slice(0,1200));
     await capture('finance');
     await page.getByRole('button',{name:'Receipts',exact:true}).click();
+    await page.getByPlaceholder('Search receipt register').fill('CI-001');
     await page.getByText('AG-'+data.receipts[0].number,{exact:true}).waitFor({timeout:10000});
     await page.locator('[data-act=correct]').click();
     await page.locator('#decision[open]').waitFor();
@@ -87,10 +89,20 @@ async function check(){
     await capture('dealer');
     await page.getByRole('button',{name:'Sales',exact:true}).click();
     await page.locator('#results').waitFor();
+    await page.evaluate(()=>localStorage.removeItem('ag_auth_user'));
     await page.goto(url+'/');
+    const [account]=await query('SELECT email FROM users WHERE id=?',[owner.id]);
+    const password=randomUUID();
+    await query('UPDATE users SET password_hash=? WHERE id=?',[await require('../server/auth').hashPassword(password),owner.id]);
+    await page.fill('#authEmail',account.email);
+    await page.fill('#authPassword',password);
+    await page.click('#authSubmit');
     await page.locator('#shell:not(.is-hidden)').waitFor();
     await page.waitForLoadState('networkidle');
     await capture('dashboard');
+    await page.locator('[data-open-panel=payments]').click();
+    await page.locator('#panel-payments.active').waitFor();
+    await capture('payments');
     console.log('Schema, upgrade, concurrent collections, payment trigger and mobile-width screens passed');
   }finally{await browser?.close();server.close()}
 }
