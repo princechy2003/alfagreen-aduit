@@ -31,7 +31,7 @@ function tools(selected,available) {
     <form data-task="create">${input("Business","company")}${input("Location","location")}${input("Login email","email","email")}
     ${input("Initial password","password","password",'required minlength="12" autocomplete="new-password"')}<button>Register dealer</button></form></details>
     ${selected?`<section><h2>${esc(selected.company)}</h2><p>${esc(selected.location)} · ${esc(selected.email)}</p>
-      <form data-task="toggle"><button>${selected.active?"Suspend":"Restore"} access</button><input type="hidden" name="active" value="${selected.active?0:1}"></form></section>`:""}
+      <form data-task="limit">${input("Credit ceiling NPR (including consignment and transit)","limit","number",'min="0" required step="0.01" value="'+esc(selected.ceiling??"")+'"')}<button>Set ceiling</button></form><form data-task="toggle"><button>${selected.active?"Suspend":"Restore"} access</button><input type="hidden" name="active" value="${selected.active?0:1}"></form></section>`:""}
     ${selected?.active?`<details><summary>Dispatch a central vehicle</summary>
       <form data-task="dispatch"><label>Available chassis<select name="vehicle" required><option value="">Choose vehicle</option>
         ${available.map(v=>`<option value="${esc(v.id)}">${esc(v.model)} · ${esc(v.chassis_number)}</option>`).join("")}</select></label>
@@ -43,9 +43,17 @@ function tools(selected,available) {
 function action(u) {
   const form=(task,fields,button)=>`<form data-task="${task}"><input type="hidden" name="id" value="${esc(u.id)}">
     <input type="hidden" name="dealer" value="${esc(u.dealer_id)}">${fields}<button>${button}</button></form>`;
-  if(owner) return Number(u.balance)>0?form("payment",price("NPR","payment")+input("Receipt","receipt"),"Record payment"):"";
-  if(!u.received) return form("receive","","Confirm receipt");
-  return u.sold_on?"":form("sale",price("Retail NPR","retail")+input("Invoice","invoice"),"Record sale");
+  const incident=u.topic?'<strong>'+esc(u.topic)+' · '+esc(u.detail)+'</strong>':'';
+  if(owner){
+    const payment=Number(u.balance)>0?form("payment",price("NPR","payment")+input("Receipt","receipt"),"Record payment"):"";
+    const extend=Number(u.balance)>0&&u.due_on?form("extend",input("New due date","due","date")+input("Reason","reason"),"Change deadline"):"";
+    const review=incident?form('release',input('Inspection notes','reason'),'Release hold')+(!u.wholesale_on&&!Number(u.paid)?form('return',input('Warehouse receipt and inspection','reason'),'Confirm physical return to central stock'):''):'';
+    return incident+review+payment+extend;
+  }
+  if(incident)return incident+' · Waiting for importer review';
+  if(u.sold_on)return '';
+  return (!u.received?form("receive","","Confirm receipt"):form("sale",price("Retail NPR","retail")+input("Invoice","invoice"),"Record sale"))+
+    form('flag','<select name="topic"><option value="damage">Damage</option><option value="return">Return</option><option value="exchange">Exchange</option></select>'+input('Details','detail'),'Place on hold');
 }
 async function render() {
   if(!owner && !token()) {
@@ -63,7 +71,7 @@ async function render() {
     <section><form data-task="filter">
       ${owner?`<label>Dealer<select name="dealer"><option value="">All dealers</option>${dealers.map(d=>`<option value="${esc(d.id)}" ${d.id===dealer?"selected":""}>${esc(d.company)}</option>`).join("")}</select></label>`:""}
       ${input("From","start","date",`required value="${start}"`)}${input("Through","end","date",`required value="${end}"`)}
-      <button>Apply</button><button type="button" id="print">Print report</button>
+      <button>Apply</button><button type="button" id="print">Print report</button><button type="button" id="dealerCsv">Export inventory CSV</button>
     </form></section>
     ${owner?tools(selected,available):""}
     <h2>Sales and collections · ${start} – ${end}</h2>
@@ -78,9 +86,20 @@ async function render() {
     <section>${table(["Dealer / dispatch","Vehicle","Stage","Agreement","Price","Paid","Due","Due date","Action"],units.map(u=>
       `<tr><td>${esc(u.company)}<br>${u.dispatched}</td><td>${esc(u.model)}<br>${esc(u.chassis_number)}</td>
       <td>${u.sold_on?"Sold":u.received?"In stock":"In transit"}</td><td>${esc(u.terms)}</td><td>${money(u.price)}</td>
-      <td>${money(u.paid)}</td><td>${u.wholesale_on?money(u.balance):"Pending"}</td><td>${u.due_on||"—"}</td><td>${action(u)}</td></tr>`))}</section>
+      <td>${money(u.paid)}</td><td>${u.wholesale_on?money(u.balance):"Pending"}</td><td>${u.due_on||"—"}${Number(u.balance)>0&&u.due_on&&u.due_on<data.today?" · OVERDUE":""}</td><td>${action(u)}</td></tr>`))}</section>
     <section><h2>Receipts in selected period</h2>${table(["Date","Dealer","Chassis","Receipt","Amount"],payments.filter(p=>within(p.paid_on)).map(p=>
       `<tr><td>${p.paid_on}</td><td>${esc(byId.get(p.unit_id)?.company)}</td><td>${esc(byId.get(p.unit_id)?.chassis_number)}</td><td>${esc(p.receipt)}</td><td>${money(p.amount)}</td></tr>`))}</section>`;
+  document.querySelector('#dealerCsv').onclick=()=>{
+    const rows=[['Dealer','Model','Chassis','Dispatch','Wholesale date','Price','Paid','Due now','Deadline','Sold','Retail','Hold'],
+      ...units.map(u=>[u.company,u.model,u.chassis_number,u.dispatched,u.wholesale_on,u.price,u.paid,u.balance,u.due_on,u.sold_on,u.retail_price,u.topic])];
+    const csv=rows.map(row=>row.map(v=>{
+      const value=String(v??'').replace(/"/g,'""');
+      return '"'+(/^\s*[=+@-]/.test(value)?"'":'')+value+'"';
+    }).join(',')).join('\r\n');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
+    link.download='dealer-inventory.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+  };
   document.querySelector("#print").onclick=()=>window.print();
 }
 app.onsubmit=async e=>{
