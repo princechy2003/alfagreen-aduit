@@ -58,12 +58,12 @@ async function loadUserAccess(user) {
     perms.forEach((p) => access.permissions.add(p.key));
   }
 
-  // Owner and Admin are never branch-restricted. Other roles are restricted
-  // only when a branch is assigned to their profile.
+  // Owner/Admin retain the central scope. Every other role must have an explicit branch;
+  // a missing branch must never become global access.
   const unrestrictedRole = access.roleName === 'Owner' || access.roleName === 'Admin';
-  access.unrestrictedBranch = unrestrictedRole || !profile.branch_id;
-  access.branchId = access.unrestrictedBranch ? null : profile.branch_id;
-  if (access.roleId === 'branch_mgr' && !access.branchId) access.suspended = true;
+  access.unrestrictedBranch = unrestrictedRole;
+  access.branchId = unrestrictedRole ? null : profile.branch_id || null;
+  if (!access.roleId || (!unrestrictedRole && !access.branchId)) access.suspended = true;
   return access;
 }
 

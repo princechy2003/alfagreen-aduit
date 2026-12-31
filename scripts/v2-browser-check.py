@@ -1,0 +1,152 @@
+"""Browser regression against the compiled V2 build and synthetic, intercepted API responses.
+No real backend, account, cash, or attendance data is accessed.
+"""
+from pathlib import Path
+from urllib.parse import urlparse
+import json, os, mimetypes
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[1] / 'client' / 'dist'
+origin = 'http://127.0.0.1:4173'
+branch = dict(id='branch_demo', name='Demo showroom')
+employee = dict(id='demo-e1', employee_code='DEMO-001', full_name='Example Employee', phone='9800000000', email='example@example.invalid', department='Service', designation='Technician', joining_date='2026-01-01', branch_id=branch['id'], branch_name=branch['name'], status='active', login_linked=0)
+user = dict(id='demo-owner', full_name='Example Owner', email='owner@example.invalid')
+profile = dict(id='demo-owner-profile', full_name=user['full_name'], role=dict(name='Owner'), role_id='owner', branch_id=branch['id'], employee_id=None, status='active', permissions=['employees','stock','sales','expenses'])
+capture = []
+errors = []
+demo = {'user':user, 'profile':profile}
+staffs=[employee.copy()]
+state = dict(role='Owner')
+totals=dict(days=1,complete=1,review=0,raw=2,repeats=0,net_minutes=510,net_days=1,late_minutes=0)
+att=dict(today='2026-12-31',manager=True,controls=True,heartbeat=dict(state='online',seen='2026-12-31T03:00:00Z'),rows=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',pin='2',date='2026-12-31',in_at='2026-12-31T08:00:00',out_at='2026-12-31T17:30:00',status='complete',net_minutes=510,late_minutes=0,repeats=0)],totals=totals,byEmployee=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',**totals)],byMonth=[dict(month='2026-12',**totals)],unmapped=[],mappings=[dict(pin='2',employee='demo-e1',first_day='2026-12-31')],employees=[employee],pinOptions=[],rules=[dict(first_day='2026-12-31',start_at='08:00',end_at='17:30',grace=75,break_minutes=60,repeat_seconds=60,weekdays='012345')])
+dealer=dict(id='dealer1',company='Example Dealer',location='Demo',email='dealer@example.invalid',active=1,ceiling='10000')
+def handler(route):
+    req=route.request
+    p=urlparse(req.url).path
+    if not p.startswith('/api/'):
+        rel=p.removeprefix('/v2/').lstrip('/')
+        if rel.startswith('assets/'):
+            file=root/rel
+            return route.fulfill(path=str(file),content_type=mimetypes.guess_type(file)[0] or 'application/octet-stream')
+        return route.fulfill(path=str(root/'index.html'),content_type='text/html')
+    body=req.post_data_json if req.method in ['POST','PATCH'] else {}
+    if req.method in ['POST','PATCH']:capture.append((p,body))
+    if p=='/api/auth/login': data={**demo,'token':'synthetic-fixture-token'}
+    elif p=='/api/auth/me':data=demo
+    elif p=='/api/auth/logout':data={'ok':True}
+    elif p=='/api/v2/staff-provision':
+        data={'rows':[{'id':'demo-e1','full_name':'Example Employee','employee_code':'DEMO-001','alias':'example.employee@staff.example.invalid','state':'ready'}]}
+    elif p=='/api/v2/staff-activate':data={'ok':True}
+    elif p.startswith('/api/v2/staff/'):
+        if req.method=='POST':data={'ok':True}
+        else:
+            data={'profile':employee,'canManage':demo['profile']['role']['name']=='Owner','today':'2026-12-31','attendance':{'rows':att['rows'],'totals':totals,'configured':True,'mapped':True},'salary':{'current':{'effective_month':'2026-12','amount':'42000.00'},'legacy':None,'terms':[{'effective_month':'2026-12','amount':'42000.00'}],'periods':[{'id':'period1','salary_month':'2026-12','due':'42000.00','paid':'10000.00','balance':'32000.00','status':'partial'}],'payments':[{'id':'p1','salary_month':'2026-12','amount':'10000.00','paid_on':'2026-12-31','method':'cash','reference':'DEMO-PAYMENT'}],'year':'2026'}}
+    elif p=='/api/v2/summary':data={'metrics':{'stock':[{'status':'available','count':1}],'people':[{'status':'active','count':len(staffs)}],'financePending':1,'reportedToday':'250'},'scope':'all','asOf':'2026-12-31'}
+    elif p=='/api/v2/employees' and req.method=='POST':
+        item={**employee,**body,'id':'new-demo','branch_name':branch['name'],'login_linked':0};staffs.append(item);data={'id':item['id']}
+    elif p=='/api/v2/employees':data={'rows':staffs,'total':len(staffs),'branches':[branch],'page':1,'canEdit':True}
+    elif p.startswith('/api/v2/employees/'):
+        item=next(s for s in staffs if s['id']==p.rsplit('/',1)[1])
+        if req.method=='PATCH':item.update(body);data={'id':item['id']}
+        else:data={'employee':item,'canEdit':True,'account':None,'mappings':att['mappings'] if item['id']=='demo-e1' else []}
+    elif p=='/api/v2/employee-import-preview':data={'rows':[{'row':1,'code':'DEMO-002','valid':True}],'total':1,'valid':1,'previewOnly':True}
+    elif p=='/api/workforce':data=att if body['action']=='att_report' else {'manager':True,'people':[{'id':'u2','name':'Example staff','branch':branch['id'],'role':'staff'}],'plans':[],'work':[],'leaves':[],'me':'demo-owner','today':'2026-12-31'} if body['action']=='list' else {'ok':True}
+    elif p=='/api/employee-access':data={'employees':[dict(**employee,linked=False)],'accounts':[dict(id='u2',full_name='Example login',email='employee@example.invalid',role='Staff',branch_id=branch['id'],status='active',employee_id=None)]} if body['action']=='list' else {'ok':True}
+    elif p=='/api/v2/stock':data={'branches':[branch,{'id':'central_warehouse','name':'Central warehouse'}],'rows':[dict(id='v1',model='Demo EV',chassis_number='DEMO-VIN-001',color='White',status='available',branch_id='central_warehouse',branch_name='Central warehouse')],'counts':[{'status':'available','count':1}],'total':1,'page':1,'transfers':[],'canDispatch':True,'canReceive':False}
+    elif p=='/api/v2/import-suppliers':data={'rows':[{'id':'sup1','company_name':'Example Supplier'}]}
+    elif p=='/api/imports':data={'shipments':[]} if body['action']=='list' else {'total':'100','vehicles':[{'chassis':'DEMO-VIN-002','model':'Demo EV','landed':'100'}]}
+    elif p=='/api/dealer-admin':data={'dealers':[dealer],'available':[],'units':[],'payments':[],'summary':[],'totals':{'wholesale':'0','retail':'0','due':'0','overdue':'0'},'today':'2026-12-31'}
+    elif p=='/api/v2/collectable':data={'rows':[]}
+    elif p=='/api/finance':data={'branches':[branch],'today':'2026-12-31'} if body['action']=='branches' else {'today':'2026-12-31','me':'demo-owner','owner':True,'manager':True,'sales':[],'dues':[],'receipts':[],'expenses':[],'days':[],'requests':[]}
+    else:return route.fulfill(status=404,json={'error':'Unexpected fixture call '+p})
+    route.fulfill(json=data)
+with sync_playwright() as pw:
+    exe=os.environ.get('CHROME_BIN')
+    browser=pw.chromium.launch(executable_path=exe or None,headless=True,args=['--no-sandbox'])
+    ctx=browser.new_context(viewport={'width':1440,'height':920},accept_downloads=True)
+    ctx.route(origin+'/**',handler)
+    page=ctx.new_page()
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(origin+'/v2/employees')
+    expect(page.get_by_role('heading',name='Welcome back')).to_be_visible()
+    page.get_by_label('Email',exact=True).fill(user['email']);page.get_by_label('Password',exact=True).fill('synthetic-only')
+    page.get_by_role('button',name='Sign in',exact=True).click()
+    expect(page.get_by_role('heading',name='Employees',exact=True)).to_be_visible()
+    expect(page.get_by_text('Example Employee',exact=True)).to_be_visible()
+    page.get_by_role('link',name='Example Employee DEMO-001').click()
+    expect(page.get_by_role('heading',name='Example Employee')).to_be_visible()
+    page.get_by_role('tab',name='Salary',exact=True).click()
+    expect(page.get_by_role('heading',name='Monthly salary statements')).to_be_visible()
+    expect(page.get_by_role('heading',name='Record salary paid')).to_be_visible()
+    page.get_by_role('tab',name='Attendance').click()
+    expect(page.get_by_text('2026-12-31',exact=True)).to_be_visible()
+    page.get_by_role('link',name='View attendance report').click()
+    expect(page.get_by_role('heading',name='Daily records')).to_be_visible()
+    expect(page.get_by_text('8h 30m',exact=True).first).to_be_visible()
+    with page.expect_download() as download:page.get_by_role('button',name='Export CSV').click()
+    assert download.value.suggested_filename.startswith('attendance-')
+    page.get_by_role('link',name='Employees',exact=True).click()
+    page.get_by_role('button',name='+ Add employee',exact=True).click()
+    page.get_by_label('Employee code',exact=True).fill('DEMO-002')
+    page.locator('select[name=branch_id]').select_option(branch['id'])
+    page.get_by_label('Full name',exact=True).fill('New Fixture Staff')
+    page.get_by_role('button',name='Save employee').click()
+    expect(page.get_by_role('heading',name='New Fixture Staff')).to_be_visible()
+    assert any(p=='/api/v2/employees' and b.get('full_name')=='New Fixture Staff' for p,b in capture)
+    page.get_by_role('button',name='Edit details').click()
+    page.get_by_label('Designation',exact=True).fill('Updated role')
+    page.get_by_role('button',name='Save employee').click()
+    page.get_by_role('tab',name='Employment').click()
+    expect(page.get_by_text('Updated role',exact=True)).to_be_visible()
+    for link,heading in [('Work & leave','Tasks and submitted work'),('Team access','Link existing account'),('Importer shipments','New shipment'),('Inventory & transfers','Vehicles'),('Independent dealers','Dealer directory'),('Finance & collections','Internal receipts')]:
+        page.get_by_role('link',name=link,exact=True).click()
+        expect(page.get_by_role('heading',name=heading,exact=True)).to_be_visible()
+    page.goto(origin+'/v2/employees/demo-e1')
+    expect(page.get_by_role('heading',name='Example Employee')).to_be_visible()
+    page.set_viewport_size({'width':390,'height':844})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Horizontal page overflow'
+    page.get_by_role('button',name='Open menu').click()
+    page.get_by_role('link',name='Employees',exact=True).click()
+    expect(page.get_by_role('heading',name='Employees',exact=True)).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Mobile directory overflow'
+    page.screenshot(path=str(root.parent.parent/'v2-mobile-check.png'))
+    page.set_viewport_size({'width':1440,'height':920})
+    page.screenshot(path=str(root.parent.parent/'v2-desktop-check.png'))
+    # A new scoped staff session cannot navigate to owner-only dealer views.
+    demo['profile']={**profile,'role':{'name':'Staff'},'role_id':'staff','employee_id':'demo-e1','permissions':[]}
+    scoped=browser.new_context()
+    scoped.route(origin+'/**',handler)
+    scoped.add_init_script("sessionStorage.setItem('ag_v2_session','synthetic-fixture-token')")
+    staffpage=scoped.new_page();staffpage.goto(origin+'/v2/dealers')
+    expect(staffpage.get_by_role('heading',name='You do not have access to this page.')).to_be_visible()
+    staffpage.goto(origin+'/v2/')
+    expect(staffpage.get_by_role('heading',name='My staff profile')).to_be_visible()
+    expect(staffpage.get_by_role('heading',name='Example Employee')).to_be_visible()
+    expect(staffpage.get_by_role('link',name='Employees',exact=True)).to_have_count(0)
+    staffpage.get_by_role('tab',name='Check-in & out').click()
+    expect(staffpage.get_by_text('08:00:00',exact=True)).to_be_visible()
+    expect(staffpage.get_by_text('17:30:00',exact=True)).to_be_visible()
+    staffpage.get_by_role('tab',name='Salary',exact=True).click()
+    expect(staffpage.get_by_role('heading',name='Monthly salary statements')).to_be_visible()
+    expect(staffpage.get_by_role('heading',name='Record salary paid')).to_have_count(0)
+    staffpage.get_by_role('tab',name='Payment history').click()
+    expect(staffpage.get_by_text('DEMO-PAYMENT',exact=True)).to_be_visible()
+    staffpage.set_viewport_size({'width':390,'height':844})
+    assert staffpage.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Staff portal overflow'
+    staffpage.screenshot(path=str(root.parent.parent/'v2-staff-mobile-check.png'))
+    staffpage.goto(origin+'/v2/employees/demo-e2')
+    expect(staffpage.get_by_role('heading',name='You do not have access to this page.')).to_be_visible()
+    first=browser.new_context()
+    first.route(origin+'/**',handler)
+    setup=first.new_page();setup.goto(origin+'/v2/login')
+    setup.get_by_role('button',name='First-time staff setup').click()
+    setup.get_by_label('Email',exact=True).fill('example.employee@example.invalid')
+    setup.get_by_label('Temporary password / activation code').fill('synthetictemporarycodeaa')
+    setup.get_by_label('New password (12+ characters)',exact=True).fill('synthetic-permanent-password')
+    setup.get_by_label('Confirm new password').fill('synthetic-permanent-password')
+    setup.get_by_role('button',name='Activate account',exact=True).click()
+    expect(setup.get_by_role('status').filter(has_text='Account activated')).to_be_visible()
+    assert any(p=='/api/v2/staff-activate' for p,b in capture)
+    assert not errors, errors
+    browser.close()
+print('V2 browser smoke passed: auth, deep link, employee create/edit, profile, attendance CSV, native routes, mobile overflow, owner-only route denial, self-service profile, private attendance and salary, staff route isolation.')

@@ -1,0 +1,117 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const {read,mutate,authz,cents}=require('./staff-private');
+const {plan,provision,activate}=require('./staff-provision');
+const {createLimiter}=require('./login-guard');
+const now=new Date('2026-12-31T13:00:00Z'),env={K40_BRANCH:'a',K40_SERIAL:'D'};
+function fixture(){
+ const db=new DatabaseSync(':memory:');
+ db.exec(`
+ CREATE TABLE branches(id PRIMARY KEY,name,status);INSERT INTO branches VALUES('a','Demo','active'),('b','Other','active');
+ CREATE TABLE employees(id PRIMARY KEY,employee_code,full_name,phone,email,department,designation,joining_date,branch_id,status,deleted_at,salary);
+ INSERT INTO employees(id,employee_code,full_name,branch_id,status,salary) VALUES ('e1','E1','Example One','a','active',40000),('e2','E2','Example Two','a','active',50000),('e3','E3','Example Three','b','active',60000),('e4','E4','Device user 5 (name pending)','a','active',0),('e5','E5','Unlinked Person','a','active',0),('e6','E6','Previously Registered','a','active',0);
+ CREATE TABLE staff_salary_terms(employee_id,effective_month,amount,created_by,PRIMARY KEY(employee_id,effective_month));
+ CREATE TABLE staff_salary_periods(id PRIMARY KEY,employee_id,salary_month,due,created_by,UNIQUE(employee_id,salary_month));
+ CREATE TABLE staff_salary_payments(id PRIMARY KEY,period_id,employee_id,amount,paid_on,method,reference,request_key UNIQUE,created_by,UNIQUE(employee_id,reference));
+ CREATE TABLE activity_logs(id,user_id,user_email,action,entity_type,entity_id,description);
+ CREATE TABLE k40_employee_map(branch,serial,pin,employee,first_day);
+ INSERT INTO k40_employee_map VALUES('a','D','2','e1','2026-12-01'),('a','D','3','e2','2026-12-01');
+ CREATE TABLE k40_rules(branch,serial,first_day,start_at,end_at,grace,break_minutes,repeat_seconds,weekdays);
+ INSERT INTO k40_rules VALUES('a','D','2026-12-01','08:00','17:30',75,60,60,'012345');
+ CREATE TABLE k40_event(branch,serial,pin,local_at,flag);
+ INSERT INTO k40_event VALUES('a','D','2','2026-12-30T08:00:00',0),('a','D','2','2026-12-30T08:00:08',0),('a','D','2','2026-12-30T17:30:00',1),('a','D','3','2026-12-30T12:00:00',0),('a','D','3','2026-12-30T17:00:00',1);
+ CREATE TABLE users(id PRIMARY KEY,email UNIQUE,password_hash,full_name,is_active);
+ INSERT INTO users VALUES('u1','employee@demo.invalid','original','Example One',1),('u6','registered@demo.invalid','original','Previously Registered',1);
+ CREATE TABLE user_profiles(id PRIMARY KEY,auth_user_id UNIQUE,email,full_name,status,role_id,employee_id,branch_id);
+ INSERT INTO user_profiles VALUES('p1','u1','employee@demo.invalid','Example One','active','sales_exec','e1','a');
+ CREATE TABLE roles(id PRIMARY KEY,name UNIQUE,description);
+ CREATE TABLE role_permissions(role_id,allow);
+ CREATE TABLE staff_activation(user_id PRIMARY KEY,employee_id UNIQUE,code_hash,expires_at);
+ `);
+ const q=async(sql,args)=>{const stmt=db.prepare(sql.replaceAll(' FOR UPDATE',''));return sql.trimStart().startsWith('SELECT')?stmt.all(...(args||[])):{affectedRows:stmt.run(...(args||[])).changes};};
+ const base={userId:'u1',email:'employee@demo.invalid',profile:{status:'active',employee_id:'e1',branch_id:'a'},permissions:new Set(['employees'])};
+ const staff={...base,roleId:'sales_exec'},owner={...base,isOwner:true,roleName:'Owner',userId:'owner'},admin={...base,roleName:'Admin',userId:'admin'},manager={...base,roleId:'branch_mgr'};
+ return {db,q,staff,owner,admin,manager};
+}
+test('self profile cannot see other employee salary or raw punches even in same branch, with employee permission',async()=>{
+ const {q,staff,owner,manager,admin}=fixture();
+ const self=await read(q,staff,'me',{year:'2026',mode:'month',value:'2026-12'},env,now);
+ assert.equal(self.profile.id,'e1');assert.equal(self.salary.legacy,'40000');assert.equal(self.canManage,false);
+ assert.equal(self.attendance.rows.length,1);assert.equal(self.attendance.rows[0].net_minutes,510);assert.equal(self.attendance.rows[0].repeats,1);
+ assert.ok(!JSON.stringify(self).includes('Example Two'));assert.ok(!('salary' in self.profile));
+ await assert.rejects(read(q,staff,'e2',{},env,now),/not found/);
+ await assert.rejects(read(q,staff,'e3',{},env,now),/not found/);
+ await assert.rejects(read(q,manager,'e2',{},env,now),/not found/);
+ await assert.rejects(read(q,{...staff,suspended:true},'me',{},env,now),/denied/);
+ await assert.rejects(read(q,{...staff,profile:{...staff.profile,branch_id:'b'}},'me',{},env,now),/not found/);
+ assert.equal((await read(q,owner,'e2',{},env,now)).salary.legacy,'50000');
+ assert.equal((await read(q,admin,'e3',{},env,now)).profile.id,'e3');
+});
+test('salary ledger confirms amount, stores partial payments, idempotency and exact balance',async()=>{
+ const {db,q,owner,admin,staff}=fixture();
+ await assert.rejects(mutate(q,staff,'e1',{action:'salary_term',month:'2026-12',amount:'40000'},now),/not found/);
+ await mutate(q,owner,'e1',{action:'salary_term',month:'2026-12',amount:'42000.15'},now);
+ await mutate(q,admin,'e1',{action:'salary_due',month:'2026-12',amount:'41000.15'},now);
+ const period=db.prepare('SELECT id FROM staff_salary_periods').get().id;
+ const payment={action:'salary_payment',period,request:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',amount:'20000.10',date:'2026-12-31',method:'cash',reference:'DEMO-1'};
+ await mutate(q,owner,'e1',payment,now);
+ assert.equal((await mutate(q,owner,'e1',payment,now)).replayed,true);
+ await assert.rejects(mutate(q,owner,'e2',payment,now),/period not found/);
+ await assert.rejects(mutate(q,owner,'e1',{...payment,request:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',amount:'99999',reference:'DEMO-2'},now),/exceeds/);
+ await assert.rejects(mutate(q,owner,'e1',{...payment,request:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'},now),/reference/);
+ const data=await read(q,staff,'me',{year:'2026'},env,now);
+ assert.equal(data.salary.current.amount,'42000.15');assert.equal(data.salary.periods[0].paid,'20000.10');assert.equal(data.salary.periods[0].balance,'21000.05');assert.equal(data.salary.periods[0].status,'partial');
+ await mutate(q,owner,'e1',{...payment,request:'cccccccc-cccc-4ccc-cccc-cccccccccccc',amount:'21000.05',reference:'DEMO-3'},now);
+ assert.equal((await read(q,staff,'me',{year:'2026'},env,now)).salary.periods[0].status,'paid');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM staff_salary_payments').get().n,2);
+ assert.ok(db.prepare('SELECT description FROM activity_logs').all().every(r=>!r.description.includes('DEMO-')&&!r.description.includes('42000')));
+});
+test('rejects duplicate due, invalid month, invalid amounts and future payments',async()=>{
+ const {q,owner}=fixture();
+ assert.throws(()=>cents('-1'),/amount/);assert.throws(()=>cents('1.001'),/amount/);
+ await assert.rejects(mutate(q,owner,'e1',{action:'salary_due',month:'2027-01',amount:'100'},now),/current or past/);
+ await mutate(q,owner,'e1',{action:'salary_due',month:'2026-12',amount:'100'},now);
+ await assert.rejects(mutate(q,owner,'e1',{action:'salary_due',month:'2026-12',amount:'200'},now),/already/);
+ await assert.rejects(mutate(q,owner,'e1',{action:'salary_term',month:'2026-12',amount:'100'},now),/already confirmed/);
+});
+test('owner-only provisioning skips existing and unresolved identities, locks new account, requires one-time activation',async()=>{
+ const {db,q,owner,admin,staff}=fixture();
+ const rows=(await plan(q,owner)).rows;
+ assert.equal(rows.find(r=>r.id==='e1').state,'already_linked');
+ assert.equal(rows.find(r=>r.id==='e4').state,'identity_review');
+ assert.equal(rows.find(r=>r.id==='e6').state,'existing_account_review');
+ assert.equal(rows.find(r=>r.id==='e5').alias,'unlinked.person@gmail.com');
+ await assert.rejects(plan(q,admin),/denied/);
+ await assert.rejects(provision(q,staff,'e5',async x=>'hash-'+x,now.getTime()),/denied/);
+ await assert.rejects(provision(q,owner,'e1',async x=>'hash-'+x,now.getTime()),/requires review/);
+ const created=await provision(q,owner,'e5',async x=>'hash-'+x,now.getTime());
+ assert.equal(db.prepare('SELECT is_active FROM users WHERE email=?').get(created.alias).is_active,0);
+ assert.equal(db.prepare('SELECT status FROM user_profiles WHERE employee_id=?').get('e5').status,'suspended');
+ assert.match(created.activationCode,/^[a-z]{24}$/);
+ assert.notEqual(db.prepare('SELECT code_hash FROM staff_activation').get().code_hash,created.activationCode);
+ await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'unlinkedperson'},async x=>'hash-'+x,now.getTime()),/other than/);
+ await assert.rejects(activate(q,{email:created.alias,code:'0'.repeat(48),password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
+ const reissued=await provision(q,owner,'e5',async x=>'hash-'+x,now.getTime());
+ assert.notEqual(created.activationCode,reissued.activationCode);
+ await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
+ await activate(q,{email:created.alias,code:reissued.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime());
+ assert.equal(db.prepare('SELECT is_active FROM users WHERE email=?').get(created.alias).is_active,1);
+ assert.equal(db.prepare('SELECT role_id FROM user_profiles WHERE employee_id=?').get('e5').role_id,'staff_self');
+ assert.equal(db.prepare('SELECT password_hash FROM users WHERE id=?').get('u1').password_hash,'original');
+ await assert.rejects(activate(q,{email:created.alias,code:reissued.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
+});
+test('login guard throttles repeated email attempts, handles expiry and success',()=>{
+ let n=0;const lim=createLimiter(()=>n,1000);
+ for(let i=0;i<8;i++)assert.equal(lim.attempt('ip'+i,'A@demo.invalid'),true);
+ assert.equal(lim.attempt('new','a@demo.invalid'),false);n=1001;assert.equal(lim.attempt('new','a@demo.invalid'),true);
+ lim.success('a@demo.invalid');assert.equal(lim.attempt('new','a@demo.invalid'),true);
+});
+
+test('Gmail aliases remain internal and canonical collisions with current account are held for review',async()=>{
+ const {db,q,owner}=fixture();
+ db.prepare("INSERT INTO users VALUES (?,?,?,?,?)").run('existing','unlinkedperson+old@googlemail.com','original','Different Person',1);
+ const rows=(await plan(q,owner)).rows;
+ assert.equal(rows.find(r=>r.id==='e5').state,'duplicate_review');
+ await assert.rejects(provision(q,owner,'e5',async x=>'hash-'+x,now.getTime()),/requires review/);
+});

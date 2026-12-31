@@ -1,41 +1,34 @@
-import { Navigate, Route, Routes } from "react-router-dom";
-import AppLayout from "./layout/AppLayout.jsx";
-import { NAV_GROUPS } from "./navigation.js";
-import DashboardPage from "./pages/DashboardPage.jsx";
-import ForbiddenPage from "./pages/ForbiddenPage.jsx";
-import LoginPage from "./pages/LoginPage.jsx";
-import PlaceholderPage from "./pages/PlaceholderPage.jsx";
-import ProfilePage from "./pages/ProfilePage.jsx";
-import { PermissionRoute, ProtectedRoute } from "./routes/ProtectedRoute.jsx";
-
-const routeItems = NAV_GROUPS.flatMap((group) => group.items).filter((item) => item.path !== "/");
-
-export default function App() {
-  return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route element={<ProtectedRoute />}>
-        <Route element={<AppLayout />}>
-          <Route index element={<DashboardPage />} />
-          {routeItems.map((item) => (
-            <Route
-              key={item.path}
-              path={item.path.slice(1)}
-              element={
-                <PermissionRoute permission={item.permission}>
-                  {item.path === "/profile" ? (
-                    <ProfilePage />
-                  ) : (
-                    <PlaceholderPage title={item.label} description={item.description} />
-                  )}
-                </PermissionRoute>
-              }
-            />
-          ))}
-          <Route path="forbidden" element={<ForbiddenPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Route>
-    </Routes>
-  );
+import { Navigate,Route,Routes } from 'react-router-dom';
+import {useAuth} from './auth/AuthContext.jsx';
+import AppLayout from './layout/AppLayout.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import ProfilePage from './pages/ProfilePage.jsx';
+import ForbiddenPage from './pages/ForbiddenPage.jsx';
+import {ProtectedRoute} from './routes/ProtectedRoute.jsx';
+import {canOpen} from './navigation.js';
+import {MyStaffProfile} from './features/StaffPrivate';
+import {People,EmployeeProfile} from './features/People';
+import {Attendance} from './features/Attendance';
+import {WorkPage,TeamAccess} from './features/Work';
+import {Dashboard,StockPage,DealersPage,FinancePage} from './features/Operations';
+import {ImportsPage} from './features/Imports';
+function Landing(){const {profile}=useAuth();return canOpen(profile,'head')?<Dashboard/>:<Navigate to='/my-profile' replace/>}
+function Guard({access,children}){const {profile}=useAuth();return canOpen(profile,access)?children:<Navigate to="/forbidden" replace/>}
+export default function App(){
+ return <Routes><Route path="/login" element={<LoginPage/>}/><Route element={<ProtectedRoute/>}><Route element={<AppLayout/>}>
+  <Route index element={<Landing/>}/>
+  <Route path="employees" element={<Guard access="head"><People/></Guard>}/>
+  <Route path="employees/:id" element={<Guard access="head"><EmployeeProfile/></Guard>}/>
+  <Route path="my-profile" element={<MyStaffProfile/>}/>
+  <Route path="attendance" element={<Guard access="head"><Attendance/></Guard>}/>
+  <Route path="work" element={<WorkPage/>}/>
+  <Route path="team-access" element={<Guard access="admin"><TeamAccess/></Guard>}/>
+  <Route path="imports" element={<Guard access="owner"><ImportsPage/></Guard>}/>
+  <Route path="inventory" element={<Guard access="stock"><StockPage/></Guard>}/>
+  <Route path="dealers" element={<Guard access="owner"><DealersPage/></Guard>}/>
+  <Route path="finance" element={<Guard access="finance"><FinancePage/></Guard>}/>
+  <Route path="profile" element={<ProfilePage/>}/>
+  <Route path="forbidden" element={<ForbiddenPage/>}/>
+  <Route path="*" element={<Navigate to="/" replace/>}/>
+ </Route></Route></Routes>
 }

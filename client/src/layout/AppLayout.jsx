@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
-import { LEGACY_APP_URL, NAV_GROUPS } from "../navigation.js";
+import { LEGACY_APP_URL, NAV_GROUPS, canOpen } from "../navigation.js";
 
 function initials(name = "") {
   return name
@@ -20,6 +20,7 @@ export default function AppLayout() {
 
   const displayName = profile?.full_name || user?.full_name || user?.email || "User";
   const today = new Date().toLocaleDateString(undefined, {
+    timeZone: "Asia/Kathmandu",
     weekday: "long",
     month: "short",
     day: "numeric",
@@ -27,7 +28,7 @@ export default function AppLayout() {
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
+    items: group.items.filter((item) => canOpen(profile,item.access)),
   })).filter((group) => group.items.length);
 
   async function handleLogout() {
@@ -47,7 +48,7 @@ export default function AppLayout() {
           <div className="brand-mark small">AG</div>
           <div>
             <strong>Alfa Green</strong>
-            <span>EV Showroom ERP</span>
+            <span>EV Showroom · V2</span>
           </div>
         </div>
 
@@ -77,7 +78,7 @@ export default function AppLayout() {
         </nav>
 
         <div className="sidebar-foot">
-          <a href={LEGACY_APP_URL} target="_blank" rel="noreferrer">Open current app</a>
+          {canOpen(profile,"head")&&<a href={LEGACY_APP_URL} target="_blank" rel="noreferrer">Existing ERP workflows</a>}
           <button type="button" className="btn btn-ghost btn-block" onClick={handleLogout} disabled={loggingOut}>
             {loggingOut ? "Signing out…" : "Log out"}
           </button>

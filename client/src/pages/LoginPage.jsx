@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../api.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 
 export default function LoginPage() {
@@ -10,6 +11,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [activation,setActivation]=useState(false);
+  const [code,setCode]=useState("");
+  const [success,setSuccess]=useState("");
+  const [confirm,setConfirm]=useState("");
 
   if (!loading && user) {
     return <Navigate to={location.state?.from?.pathname || "/"} replace />;
@@ -20,6 +25,11 @@ export default function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
+      if(activation){
+        if(password!==confirm)throw new Error("Passwords do not match.");
+        await api("/api/v2/staff-activate",{method:"POST",body:{email:email.trim().toLowerCase(),code:code.trim(),password}});
+        setActivation(false);setCode("");setPassword("");setConfirm("");setSuccess("Account activated. Sign in with your new password.");return;
+      }
       await login(email.trim(), password);
       navigate(location.state?.from?.pathname || "/", { replace: true });
     } catch (err) {
@@ -35,15 +45,13 @@ export default function LoginPage() {
         <div className="brand-mark">AG</div>
         <p className="eyebrow">EV SHOWROOM ERP</p>
         <h1>
-          Digitize your <em>stock, inquiries &amp; sales</em> in one place.
+          Manage your <em>people and showroom</em> in one place.
         </h1>
         <p className="hero-copy">
-          Replace paper registers with a simple, fast system built for how your showroom already works.
+          Staff attendance, stock custody, dealer sales and collection accountability.
         </p>
         <div className="hero-points">
-          <div><strong>01</strong><span>Vehicle stock tracked from arrival to sale.</span></div>
-          <div><strong>02</strong><span>Inquiries and sales in one flow.</span></div>
-          <div><strong>03</strong><span>RC, service, finance and reports in one system.</span></div>
+
         </div>
       </section>
 
@@ -51,9 +59,10 @@ export default function LoginPage() {
         <div className="auth-card">
           <div className="auth-logo">AG</div>
           <p className="eyebrow">Alfa Green</p>
-          <h2>Welcome back</h2>
-          <p className="muted">Sign in to open your ERP dashboard.</p>
+          <h2>{activation?"Activate staff account":"Welcome back"}</h2>
+          <p className="muted">{activation?"Enter the private temporary password issued by the owner, then choose your own permanent password.":"Sign in to open your ERP dashboard."}</p>
 
+          {success&&<div role="status" className="notice good">{success}</div>}
           {error && <div className="alert alert-error" role="alert">{error}</div>}
 
           <form onSubmit={handleSubmit} className="auth-form">
@@ -68,24 +77,28 @@ export default function LoginPage() {
                 required
               />
             </label>
+            {activation&&<label>Temporary password / activation code<input type="password" value={code} onChange={e=>setCode(e.target.value)} required autoComplete="off" /></label>}
             <label>
-              Password
+              {activation?"New password (12+ characters)":"Password"}
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Your password"
-                autoComplete="current-password"
+                autoComplete={activation?"new-password":"current-password"}
+                minLength={activation?12:undefined}
                 required
               />
             </label>
+            {activation&&<label>Confirm new password<input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)} autoComplete="new-password" minLength={12} required /></label>}
             <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-              {submitting ? "Signing in…" : "Sign in"}
+              {submitting?"Please wait…":activation?"Activate account":"Sign in"}
             </button>
           </form>
 
+          <button className="btn btn-outline btn-block" type="button" onClick={()=>{setActivation(v=>!v);setError("");setSuccess("");setCode("");setPassword("");setConfirm("");}}>{activation?"Back to sign in":"First-time staff setup"}</button>
           <p className="auth-footnote">
-            Use your Alfa Green ERP account. Contact the Owner if you need access.
+            Use your existing Alfa Green ERP account.
           </p>
         </div>
       </section>
