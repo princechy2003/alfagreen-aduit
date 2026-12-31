@@ -23,8 +23,8 @@ video,img{width:100%;max-width:360px}h2{margin:0 0 8px}#message,strong{color:#93
 <p>Your photo is visible to you, branch management and the owner for seven days. Ask your manager for a device entry if you cannot use the camera.</p>
 <button id="camera">Open camera</button><div id="capture" hidden><video playsinline autoplay muted></video><br>
 <button data-punch="in">Check in</button><button data-punch="out">Check out</button><button id="stop">Close camera</button></div></section>
-<section id="manual" hidden><h2>K40 Pro · manual entry</h2>
-<form data-action="k40"><input name="pin" required placeholder="Device user ID" inputmode="numeric"><input type="datetime-local" name="local" required step="1"><select name="direction"><option>in</option><option>out</option></select><button>Record verified punch</button></form></section>
+<section id="manual" hidden><h2>K40 Pro · punch review</h2><div id="syncInfo"></div><div id="k40Feed" style="max-height:18rem;overflow:auto"></div><h3>Record a verified punch</h3>
+<form data-action="k40"><input name="pin" required placeholder="Device user ID" inputmode="numeric"><input type="datetime-local" name="local" required step="1"><select required name="direction"><option>in</option><option>out</option></select><button>Record verified punch</button></form></section>
 <section id="attendance" hidden><h2>Monthly attendance</h2><div id="records"></div></section>
 <section id="assign" hidden><h2>Assign task</h2><form data-action="assign"><select name="person" required></select><input name="due" type="date" required><input name="text" placeholder="Task details" required><button>Assign</button></form></section>
 <section id="report" hidden><h2>Daily report</h2><form data-action="report"><textarea name="text" placeholder="Work completed and blockers" required></textarea><button>Send report</button></form></section>
@@ -64,7 +64,7 @@ $('#revoke').onclick=()=>run(async()=>{
 const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 $('#days').innerHTML=days.map((d,i)=>'<label><input type="checkbox" name="weekday" value="'+i+'">'+d+'</label>').join('');
 async function refresh(){
- const {plans,leaves,enabled,controls,camera,stamp,people,work,punches,manager,me,today,device}=await api({action:'list',month:$('#period').value});
+ const {feed,plans,leaves,enabled,controls,camera,stamp,people,work,punches,manager,me,today,device}=await api({action:'list',month:$('#period').value});
  const name=id=>esc(people.find(p=>p.id===id)?.name||id);
  user=me;offset=Date.parse(stamp)-Date.now();
  const local=people.some(p=>p.id===me);
@@ -78,6 +78,22 @@ async function refresh(){
  }
  $('#report').hidden=$('form[data-action=leave]').hidden=!local;
  $('#manual').hidden=!device;
+ const pane=$('#k40Feed');
+ pane.replaceChildren();
+ $('#syncInfo').textContent=feed?'Last contact (Nepal) '+(feed.seen?new Date(feed.seen).toLocaleString('en-GB',{timeZone:'Asia/Kathmandu'}):'pending')+' · '+feed.events.length+' device events this month. Confirm direction before recording.':'';
+ for(const e of feed?.events||[]){
+   const match=punches.find(p=>p.person===e.person&&Date.parse(p.punched)===Date.parse(e.local_at+'+05:45'));
+   const btn=document.createElement('button');
+   btn.type='button';btn.style.cssText='display:block;margin:5px 0;white-space:normal';
+   btn.textContent=e.local_at.replace('T',' ')+' · ID '+e.pin+' · '+(people.find(p=>p.id===e.person)?.name||'Unmapped')+' · '+(match?'Recorded '+match.direction:'Review');
+   btn.disabled=!!match||!e.person||e.person===me;
+   btn.onclick=()=>{
+     const f=$('form[data-action=k40]');
+     f.elements.pin.value=e.pin;f.elements.local.value=e.local_at;
+     f.elements.direction.selectedIndex=-1;f.elements.direction.focus();
+   };
+   pane.append(btn);
+ }
  $('#attendance').hidden=!enabled&&!device&&!punches.length;
  $('#assign').hidden=$('#plans').hidden=!manager;
  $('#period').value||=today.slice(0,7);
