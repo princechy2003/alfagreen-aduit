@@ -28,12 +28,18 @@ export default function LoginPage() {
       if(activation){
         if(password!==confirm)throw new Error("Passwords do not match.");
         await api("/api/v2/staff-activate",{method:"POST",body:{email:email.trim().toLowerCase(),code:code.trim(),password}});
-        setActivation(false);setCode("");setPassword("");setConfirm("");setSuccess("Account activated. Sign in with your new password.");return;
+        // Clear the one-time credential even if opening the session fails.
+        setActivation(false);setCode("");setPassword("");setConfirm("");setSuccess("Account activated. Sign in with your new password.");
+        try { await login(email.trim().toLowerCase(),password); navigate("/",{replace:true}); } catch { /* Activation succeeded; a normal password sign-in can be retried. */ }
+        return;
       }
       await login(email.trim(), password);
       navigate(location.state?.from?.pathname || "/", { replace: true });
     } catch (err) {
-      setError(err.message || "Could not sign in.");
+      if(!activation&&err.status===428&&err.data?.setupRequired===true){
+        // Kept only in this component's memory, never in session/local storage.
+        setCode(password);setPassword("");setConfirm("");setActivation(true);setSuccess("Temporary password accepted. Choose your own permanent password to continue.");
+      }else setError(err.message || "Could not sign in.");
     } finally {
       setSubmitting(false);
     }
@@ -60,7 +66,7 @@ export default function LoginPage() {
           <div className="auth-logo">AG</div>
           <p className="eyebrow">Alfa Green</p>
           <h2>{activation?"Activate staff account":"Welcome back"}</h2>
-          <p className="muted">{activation?"Enter the private temporary password issued by the owner, then choose your own permanent password.":"Sign in to open your ERP dashboard."}</p>
+          <p className="muted">{activation?"Use the private temporary password issued by your Owner or Admin, then choose your own permanent password.":"Sign in with your ERP email and password. New employees may use the temporary password issued by their Owner or Admin."}</p>
 
           {success&&<div role="status" className="notice good">{success}</div>}
           {error && <div className="alert alert-error" role="alert">{error}</div>}
@@ -73,7 +79,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.com"
-                autoComplete="email"
+                autoComplete="username"
                 required
               />
             </label>
@@ -87,6 +93,7 @@ export default function LoginPage() {
                 placeholder="Your password"
                 autoComplete={activation?"new-password":"current-password"}
                 minLength={activation?12:undefined}
+                maxLength={activation?72:256}
                 required
               />
             </label>
@@ -98,7 +105,7 @@ export default function LoginPage() {
 
           <button className="btn btn-outline btn-block" type="button" onClick={()=>{setActivation(v=>!v);setError("");setSuccess("");setCode("");setPassword("");setConfirm("");}}>{activation?"Back to sign in":"First-time staff setup"}</button>
           <p className="auth-footnote">
-            Use your existing Alfa Green ERP account.
+            ERP login IDs may end in gmail.com; they are not Gmail mailbox accounts.
           </p>
         </div>
       </section>
