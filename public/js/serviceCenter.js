@@ -73,7 +73,7 @@ export function renderServiceJobs() {
       </td>
     </tr>`).join("") : emptyState("No job cards match your search.", 6);
 
-  cards.innerHTML = rows.map((j) => `
+  cards.innerHTML = rows.length ? rows.map((j) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(j.job_number)}</div><div class="record-card-subtitle">${escapeHtml(vehicleLabel(j))}</div></div>
@@ -83,7 +83,7 @@ export function renderServiceJobs() {
       <div class="card-actions">
         <button class="btn btn-outline btn-sm" onclick="ServiceCenter.view('${j.id}')">View / manage</button>
       </div>
-    </div>`).join("");
+    </div>`).join("") : emptyState("No job cards match your search.");
 
   refreshIcons();
 }

@@ -80,7 +80,7 @@ export function renderSales() {
       </td>
     </tr>`).join("") : emptyState("No sales recorded yet.", 7);
 
-  cards.innerHTML = rows.map((s) => `
+  cards.innerHTML = rows.length ? rows.map((s) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${s.invoice_number}</div>
@@ -95,7 +95,7 @@ export function renderSales() {
       <div class="card-actions">
         <button class="btn btn-outline btn-sm" onclick="Sales.print('${s.id}')">Invoice</button>
       </div>
-    </div>`).join("");
+    </div>`).join("") : emptyState("No sales recorded yet.");
 
   refreshIcons();
 }

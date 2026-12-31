@@ -60,11 +60,11 @@ export function renderEmployees() {
       </td>
     </tr>`).join("") : emptyState("No employees match your search.", 6);
 
-  cards.innerHTML = rows.map((e) => `
+  cards.innerHTML = rows.length ? rows.map((e) => `
     <div class="record-card">
       <div class="record-card-head">
         <div style="display:flex;align-items:center;gap:10px;">${avatarHtml(e)}
-          <div><div class="record-card-title">${escapeHtml(e.full_name)}</div><div class="record-card-subtitle">${escapeHtml(e.employee_code)} · ${escapeHtml(e.designation || "")}</div></div>
+          <div><div class="record-card-title">${escapeHtml(e.full_name)}</div><div class="record-card-subtitle">${[e.employee_code, e.designation].filter(Boolean).map(escapeHtml).join(" · ")}</div></div>
         </div>
         <span class="badge ${STATUS_BADGE[e.status] || "badge-gray"}">${e.status}</span>
       </div>
@@ -76,7 +76,7 @@ export function renderEmployees() {
         <button class="btn btn-outline btn-sm" onclick="Employees.edit('${e.id}')">Edit</button>
         <button class="btn btn-red btn-sm" onclick="Employees.remove('${e.id}')">Delete</button>
       </div>
-    </div>`).join("");
+    </div>`).join("") : emptyState("No employees match your search.");
 
   refreshIcons();
 }

@@ -23,8 +23,9 @@ async function api(body) {
 const input=(label,name,type="text",attrs="required")=>
   `<label>${label}<input type="${type}" name="${name}" ${attrs}></label>`;
 const price=(label,name)=>input(label,name,"number",'required min="0.01" step="0.01"');
-const table=(head,rows)=>`<div class="scroll"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead>
-  <tbody>${rows.join("") || `<tr><td colspan="${head.length}">No records</td></tr>`}</tbody></table></div>`;
+const table=(head,rows,emptyText="No records")=>`<div class="scroll"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead>
+  <tbody>${rows.join("") || `<tr><td class="empty-cell" colspan="${head.length}">${esc(emptyText)}</td></tr>`}</tbody></table></div>`;
+const fmtDay=value=>value?new Date(value+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'—';
 const tile=(label,value)=>`<div class="tile"><small>${label}</small><strong>${esc(value)}</strong></div>`;
 function tools(selected,available) {
   return `<details><summary>Register an independent dealer</summary>
@@ -57,7 +58,7 @@ function action(u) {
 }
 async function render() {
   if(!owner && !token()) {
-    app.innerHTML=`<section><h1>Dealer sign in</h1><form data-task="login">${input("Email","email","email")}${input("Password","password","password")}<button>Sign in</button></form></section>`;
+    app.innerHTML=`<section class="signin"><h1>Dealer sign in</h1><p><small>Use the login email and password from your dealer account.</small></p><form data-task="login">${input("Email","email","email")}${input("Password","password","password")}<button>Sign in</button></form></section>`;
     return;
   }
   const data=await api({action:"list",dealer,start,end});
@@ -68,27 +69,29 @@ async function render() {
   const byId=new Map(units.map(u=>[u.id,u]));
   const within=date=>date && date>=start && date<=end;
   app.innerHTML=`<h1>${esc(selected?.company || "All independent dealers")}</h1>
-    <section><form data-task="filter">
+    <section><form data-task="filter" class="filter-form">
+      <div class="filter-fields">
       ${owner?`<label>Dealer<select name="dealer"><option value="">All dealers</option>${dealers.map(d=>`<option value="${esc(d.id)}" ${d.id===dealer?"selected":""}>${esc(d.company)}</option>`).join("")}</select></label>`:""}
       ${input("From","start","date",`required value="${start}"`)}${input("Through","end","date",`required value="${end}"`)}
-      <button>Apply</button><button type="button" id="print">Print report</button><button type="button" id="dealerCsv">Export inventory CSV</button>
+      </div>
+      <div class="filter-actions"><button>Apply</button><button type="button" id="print" class="soft">Print report</button><button type="button" id="dealerCsv" class="soft">Export inventory CSV</button></div>
     </form></section>
     ${owner?tools(selected,available):""}
-    <h2>Sales and collections · ${start} – ${end}</h2>
+    <h2>Sales and collections · ${fmtDay(start)} – ${fmtDay(end)}</h2>
     <div class="row">${tile("Wholesale · "+t.wholesaleUnits+" units",money(t.wholesale))}${tile("Dealer retail · "+t.retailUnits+" units",money(t.retail))}${tile("Importer collections",money(t.collections))}</div>
     ${data.summary?.length ? `<section><h2>Dealer comparison</h2>${table(["Dealer","Wholesale units","Wholesale","Retail units","Retail","Collected","Due now"],data.summary.map(d=>
       `<tr><td>${esc(d.company)}</td><td>${d.wholesaleUnits}</td><td>${money(d.wholesale)}</td><td>${d.retailUnits}</td><td>${money(d.retail)}</td><td>${money(d.collections)}</td><td>${money(d.due)}</td></tr>`))}</section>` : ""}
     <section><p>Wholesale and retail are separate stages. Consignment enters wholesale on resale.</p>
     ${table(["Dealer","Chassis","Wholesale date","Wholesale","Retail date","Retail","Invoice"],units.filter(u=>within(u.wholesale_on)||within(u.sold_on)).map(u=>
-      `<tr><td>${esc(u.company)}</td><td>${esc(u.chassis_number)}</td><td>${within(u.wholesale_on)?u.wholesale_on:"—"}</td><td>${within(u.wholesale_on)?money(u.price):"—"}</td><td>${within(u.sold_on)?u.sold_on:"—"}</td><td>${within(u.sold_on)?money(u.retail_price):"—"}</td><td>${within(u.sold_on)?esc(u.retail_invoice):"—"}</td></tr>`))}</section>
+      `<tr><td>${esc(u.company)}</td><td>${esc(u.chassis_number)}</td><td>${within(u.wholesale_on)?u.wholesale_on:"—"}</td><td>${within(u.wholesale_on)?money(u.price):"—"}</td><td>${within(u.sold_on)?u.sold_on:"—"}</td><td>${within(u.sold_on)?money(u.retail_price):"—"}</td><td>${within(u.sold_on)?esc(u.retail_invoice):"—"}</td></tr>`),"No dealer sales in this period.")}</section>
     <h2>Current inventory and balances · all dates</h2>
     <div class="row">${tile("In transit",t.transit)}${tile("In stock",t.stock)}${tile("Outstanding",money(t.due))}${tile("Overdue",money(t.overdue))}</div>
     <section>${table(["Dealer / dispatch","Vehicle","Stage","Agreement","Price","Paid","Due","Due date","Action"],units.map(u=>
       `<tr><td>${esc(u.company)}<br>${u.dispatched}</td><td>${esc(u.model)}<br>${esc(u.chassis_number)}</td>
       <td>${u.sold_on?"Sold":u.received?"In stock":"In transit"}</td><td>${esc(u.terms)}</td><td>${money(u.price)}</td>
-      <td>${money(u.paid)}</td><td>${u.wholesale_on?money(u.balance):"Pending"}</td><td>${u.due_on||"—"}${Number(u.balance)>0&&u.due_on&&u.due_on<data.today?" · OVERDUE":""}</td><td>${action(u)}</td></tr>`))}</section>
+      <td>${money(u.paid)}</td><td>${u.wholesale_on?money(u.balance):"Pending"}</td><td>${u.due_on||"—"}${Number(u.balance)>0&&u.due_on&&u.due_on<data.today?" · OVERDUE":""}</td><td>${action(u)}</td></tr>`),"No dealer inventory yet.")}</section>
     <section><h2>Receipts in selected period</h2>${table(["Date","Dealer","Chassis","Receipt","Amount"],payments.filter(p=>within(p.paid_on)).map(p=>
-      `<tr><td>${p.paid_on}</td><td>${esc(byId.get(p.unit_id)?.company)}</td><td>${esc(byId.get(p.unit_id)?.chassis_number)}</td><td>${esc(p.receipt)}</td><td>${money(p.amount)}</td></tr>`))}</section>`;
+      `<tr><td>${p.paid_on}</td><td>${esc(byId.get(p.unit_id)?.company)}</td><td>${esc(byId.get(p.unit_id)?.chassis_number)}</td><td>${esc(p.receipt)}</td><td>${money(p.amount)}</td></tr>`),"No receipts in this period.")}</section>`;
   document.querySelector('#dealerCsv').onclick=()=>{
     const rows=[['Dealer','Model','Chassis','Dispatch','Wholesale date','Price','Paid','Due now','Deadline','Sold','Retail','Hold'],
       ...units.map(u=>[u.company,u.model,u.chassis_number,u.dispatched,u.wholesale_on,u.price,u.paid,u.balance,u.due_on,u.sold_on,u.retail_price,u.topic])];

@@ -111,7 +111,7 @@ export function renderSpareParts() {
     </tr>`;
   }).join("") : emptyState("No spare parts match your search.", 8);
 
-  cards.innerHTML = rows.map((p) => `
+  cards.innerHTML = rows.length ? rows.map((p) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(p.part_name)}</div><div class="record-card-subtitle">${escapeHtml(p.part_number)}</div></div>
@@ -123,7 +123,7 @@ export function renderSpareParts() {
         <button class="btn btn-teal btn-sm" onclick="SpareParts.openMovement('${p.id}')">Stock</button>
         <button class="btn btn-red btn-sm" onclick="SpareParts.remove('${p.id}')">Delete</button>
       </div>
-    </div>`).join("");
+    </div>`).join("") : emptyState("No spare parts match your search.");
 
   refreshIcons();
 }

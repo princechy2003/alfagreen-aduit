@@ -48,7 +48,7 @@ export function renderSuppliers() {
       </td>
     </tr>`).join("") : emptyState("No suppliers match your search.", 6);
 
-  cards.innerHTML = rows.map((s) => `
+  cards.innerHTML = rows.length ? rows.map((s) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(s.company_name)}</div><div class="record-card-subtitle">${escapeHtml(s.contact_person || "")}</div></div>
@@ -59,7 +59,7 @@ export function renderSuppliers() {
         <button class="btn btn-outline btn-sm" onclick="Suppliers.edit('${s.id}')">Edit</button>
         <button class="btn btn-red btn-sm" onclick="Suppliers.remove('${s.id}')">Delete</button>
       </div>
-    </div>`).join("");
+    </div>`).join("") : emptyState("No suppliers match your search.");
 
   refreshIcons();
 }

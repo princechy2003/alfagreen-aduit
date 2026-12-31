@@ -1,18 +1,137 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#133f31">
 <title>Finance desk · Alfa Green</title>
 <style>
-*{box-sizing:border-box}body{font:15px/1.55 system-ui;margin:0 auto;max-width:1250px;padding:24px;background:#f0f5f3;color:#123d32}
-h1,h2,p{margin:6px 0 12px}a{color:#146653}section,article{background:white;padding:18px;margin:14px 0;border-radius:12px;overflow:auto}
-label{display:inline-grid;margin:4px}button,select,input{max-width:100%;font:inherit;border:1px solid #bdd1c9;border-radius:7px;padding:8px;background:white}button{cursor:pointer;color:white;background:#11674f;margin:3px}button:disabled{opacity:.6}
-#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}b{display:block;font-size:1.25rem}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:9px;border-bottom:1px solid #e1ece7;white-space:nowrap}th{color:#377660}strong,#msg{color:#9d4116}#msg{position:sticky;top:0;background:#fff6db;z-index:2}
-@media print{button,form,nav,#msg{display:none}section{overflow:visible}body,table{font-size:9px;padding:0}td,th{white-space:normal;padding:2px}}
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f1;color:#16352c;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:#0c6a54}
+[hidden]{display:none!important}
+.topbar{background:linear-gradient(160deg,#0c1a0e,#142118 60%,#0c1c22);color:#fff;position:sticky;top:0;z-index:30;box-shadow:0 2px 10px rgba(12,26,14,.18)}
+.topbar-in{max-width:1180px;margin:auto;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px;min-width:0}
+.logo{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:linear-gradient(135deg,#5a9467,#0e8a7e);flex-shrink:0}
+.brand-name{font-weight:700;line-height:1.15;white-space:nowrap}
+.brand-sub{display:block;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.55)}
+.top-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.top-links a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:99px;border:1px solid rgba(255,255,255,.24);color:#fff;text-decoration:none;font-size:.8rem;font-weight:600;white-space:nowrap}
+.top-links a:hover{background:rgba(255,255,255,.1)}
+main{max-width:1180px;margin:auto;padding:18px 18px 56px}
+h1{font-size:clamp(1.5rem,4vw,2rem);line-height:1.15;margin:2px 0 6px;letter-spacing:-.02em}
+h2{font-size:1.02rem;margin:0}
+h3{font-size:.92rem;margin:14px 0 8px}
+p{margin:0 0 10px}
+.lead{color:#5d7468;font-size:.9rem;margin-bottom:14px}
+#msg{color:#933c19;font-weight:600;margin:0 0 10px}
+#msg:empty{display:none}
+.card{background:#fff;border:1px solid #dce5dd;border-radius:16px;padding:16px 18px;margin:0 0 14px;box-shadow:0 1px 3px rgba(12,26,14,.05)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+button,select,input{max-width:100%;font:inherit;border:1.5px solid #c3d5cb;border-radius:10px;padding:9px 11px;background:#fff;color:#16352c}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;cursor:pointer;font-weight:600;color:#fff;background:#1f6f4a;border-color:#1f6f4a;transition:background .15s}
+button:hover{background:#195c3d}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.small{min-height:32px;padding:5px 10px;font-size:.78rem}
+button.soft{background:#eef4ee;border-color:#c3d5cb;color:#16352c}
+button.soft:hover{background:#e0ebe2}
+button.export{background:#eef4ee;border:1px solid #c3d5cb;color:#2b5440;min-height:32px;padding:5px 11px;font-size:.76rem}
+button.export:hover{background:#e0ebe2}
+#filters{padding:14px 16px}
+#filter{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.field{display:grid;gap:4px;flex:1 1 160px;min-width:0;font-size:.76rem;font-weight:650;color:#4a5e4c}
+.field input,.field select{width:100%;font-weight:400}
+.filter-actions{display:flex;flex-wrap:wrap;gap:8px}
+.filter-actions button{flex:0 0 auto}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:12px}
+#stats article{background:#fff;border:1px solid #dce5dd;border-radius:14px;padding:12px 14px;font-size:.74rem;font-weight:650;letter-spacing:.03em;text-transform:uppercase;color:#5d7468;box-shadow:0 1px 3px rgba(12,26,14,.04)}
+#stats b{display:block;margin-top:5px;font-size:1.3rem;letter-spacing:-.01em;text-transform:none;color:#16352c}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.chipbtn{min-height:34px;padding:5px 12px;border-radius:99px;background:#fff;border:1.5px solid #d5e1d7;color:#38543c;font-size:.78rem;font-weight:600}
+.chipbtn:hover{background:#eef4ee}
+.chipbtn.warn{background:#fef8eb;border-color:#f1dfb8;color:#9a5e04}
+.chipbtn.warn:hover{background:#fdf1d8}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px;margin-bottom:4px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{background:#e6ece6;border:1.5px solid transparent;color:#4a5e4c;min-height:38px;padding:7px 14px;border-radius:99px;font-size:.84rem;white-space:nowrap;flex-shrink:0}
+.tab:hover{background:#fff;color:#16352c}
+.tab.active{background:#fff;color:#1f6f4a;border-color:#9fc9ab;box-shadow:0 1px 3px rgba(12,26,14,.08)}
+.tab .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#c97b08;color:#fff;font-size:.68rem}
+.tab-panel{display:none;animation:in .2s ease}
+.tab-panel.active{display:block}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.empty{text-align:center;color:#5d7468;background:#f7f9f6;border:1px dashed #cfdcd2;border-radius:12px;padding:20px 14px;margin:0}
+.hint{color:#5d7468;font-size:.84rem;margin:0 0 10px}
+.control{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.control h2{margin-bottom:4px}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -2px}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:.86rem}
+th,td{padding:10px 10px;border-bottom:1px solid #e6ede7;white-space:nowrap;vertical-align:middle}
+th{font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;color:#5d7468;background:#f7f9f6}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:#fafcfa}
+td button{margin:2px 4px 2px 0}
+td .badge{display:inline-flex;align-items:center;padding:3px 8px;border-radius:99px;font-size:.64rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:#eef4ee;color:#38543c;border:1px solid #d9e5db}
+@media (max-width:640px){
+  main{padding:14px 12px 44px}
+  .topbar-in{padding:10px 12px}
+  .card{padding:14px;border-radius:14px}
+  #filters{padding:12px}
+  .field{flex:1 1 135px}
+  .filter-actions{width:100%}
+  .filter-actions button{flex:1 1 auto}
+  #stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #stats article{padding:11px 12px}
+  #stats b{font-size:1.15rem}
+  .control{flex-direction:column;align-items:stretch}
+  .control button{width:100%}
+}
+@media print{
+  .topbar,.tabs,.chips,#filters,#msg,button,#msg{display:none!important}
+  body{background:#fff}
+  main{max-width:none;padding:0}
+  .tab-panel{display:block!important;margin-bottom:12px}
+  .card{box-shadow:none;border-color:#ccc;break-inside:avoid}
+  #stats article{box-shadow:none}
+  table{font-size:9px}
+  th,td{white-space:normal;padding:2px 3px}
+  .table-wrap{overflow:visible}
+}
 </style>
-<nav><a href="/">← ERP</a> · <a href="/staff.html">Staff desk</a> · <a href="/dealers.html?owner=1">Dealer reporting</a></nav>
-<h1>Finance desk</h1>
-<p>Showroom activity in NPR · Nepal business dates. Dealer transactions are reported separately.</p>
-<p role="status" id="msg"></p>
-<section id="filters" hidden><form id="filter"><label>Branch<select id="branch"></select></label>
-<label>From<input id="start" type="date" required></label><label>Through<input id="end" type="date" required></label>
-<button>View period</button><button type="button" id="today">Today</button><button type="button" id="print">Print</button></form></section>
-<main></main>
-<script type="module" src="/js/finance-desk.js"></script></html>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <div class="logo">AG</div>
+      <div><div class="brand-name">Alfa Green</div><span class="brand-sub">Finance desk</span></div>
+    </div>
+    <nav class="top-links" aria-label="Links">
+      <a href="/">Showroom ERP</a>
+      <a href="/staff.html">Staff desk</a>
+      <a href="/dealers.html?owner=1">Dealer reporting</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <h1>Finance desk</h1>
+  <p class="lead">Showroom activity in NPR · Nepal business dates. Dealer transactions are reported separately.</p>
+  <p role="status" id="msg"></p>
+  <section id="filters" class="card" hidden>
+    <form id="filter">
+      <label class="field">Branch<select id="branch"></select></label>
+      <label class="field">From<input id="start" type="date" required></label>
+      <label class="field">Through<input id="end" type="date" required></label>
+      <div class="filter-actions">
+        <button>View period</button>
+        <button type="button" id="today" class="soft">Today</button>
+        <button type="button" id="print" class="soft">Print</button>
+      </div>
+    </form>
+  </section>
+  <div id="report"></div>
+</main>
+<script type="module" src="/js/finance-desk.js"></script>
+</body>
+</html>
