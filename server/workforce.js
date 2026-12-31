@@ -1,6 +1,8 @@
 const {randomUUID}=require('node:crypto');
 const {createPublicKey,verify,createHash}=require('node:crypto');
 const schema=[
+  'CREATE TABLE IF NOT EXISTS k40_event (branch VARCHAR(128),serial VARCHAR(64),pin VARCHAR(12),local_at CHAR(19),flag INT,received VARCHAR(24),PRIMARY KEY(branch,serial,local_at,pin,flag))',
+  'CREATE TABLE IF NOT EXISTS k40_sync (branch VARCHAR(128),serial VARCHAR(64),seen VARCHAR(24),PRIMARY KEY(branch,serial))',
   'CREATE TABLE IF NOT EXISTS staff_camera (slot INT PRIMARY KEY, key64 VARCHAR(200), label VARCHAR(80), actor VARCHAR(128), changed VARCHAR(24))',
   'CREATE TABLE IF NOT EXISTS staff_leave (id VARCHAR(36) PRIMARY KEY, branch VARCHAR(128), person VARCHAR(128), first_day CHAR(10), last_day CHAR(10), reason TEXT, state VARCHAR(16), reviewer VARCHAR(128), feedback TEXT, created VARCHAR(24), changed VARCHAR(24))',
   'CREATE TABLE IF NOT EXISTS staff_plan (person VARCHAR(128) PRIMARY KEY, branch VARCHAR(128), supervisor VARCHAR(128), department VARCHAR(100), start_at CHAR(5), end_at CHAR(5), weekdays VARCHAR(7), actor VARCHAR(128), changed VARCHAR(24))',
@@ -95,7 +97,15 @@ async function handle(q,a,b,env=process.env,now=new Date()){
     }
     const leaves=await q("SELECT * FROM staff_leave WHERE "+scope+" AND (state='pending' OR (first_day<=? AND last_day>=?)) ORDER BY created DESC",[...args,month+'-31',month+'-01']);
     const [camera]=await q('SELECT key64,label,changed FROM staff_camera WHERE slot=1',[]);
-    return {plans,leaves,enabled,controls,camera,stamp,people,work,punches,manager,me,today,device:manager && !!env.K40_BRANCH && (owner||branch===env.K40_BRANCH)};
+    let feed;
+    if(manager&&env.K40_BRANCH&&env.K40_SERIAL&&(owner||branch===env.K40_BRANCH)){
+      const keys=[env.K40_BRANCH,env.K40_SERIAL];
+      const [sync]=await q('SELECT seen FROM k40_sync WHERE branch=? AND serial=?',keys);
+      const events=await q('SELECT pin,local_at,flag FROM k40_event WHERE branch=? AND serial=? AND local_at LIKE ? ORDER BY local_at DESC',[...keys,month+'%']);
+      const mapping=JSON.parse(env.K40_USERS||'{}');
+      feed={seen:sync?.seen,events:events.map(e=>({...e,person:people.find(p=>p.id===mapping[e.pin]&&p.branch===keys[0])?.id}))};
+    }
+    return {feed,plans,leaves,enabled,controls,camera,stamp,people,work,punches,manager,me,today,device:manager && !!env.K40_BRANCH && (owner||branch===env.K40_BRANCH)};
   }
   if(action==='photo'){
     const [row]=await q('SELECT photo FROM staff_punch WHERE '+scope+' AND id=? AND recorded>=?',[...args,b.id,new Date(now-7*86400000).toISOString()]);
@@ -153,6 +163,28 @@ async function handle(q,a,b,env=process.env,now=new Date()){
   }else check(false,'Unknown action');
   return {ok:true};
 }
+
+async function receive(q,env,auth,body,now=new Date()){
+  const token=env.K40_TOKEN;
+  const branch=env.K40_BRANCH, serial=env.K40_SERIAL;
+  if(!branch||!serial||!token||!/^[a-f0-9]{64}$/.test(token))return 503;
+  const expected=Buffer.from('Bearer '+token);
+  const actual=Buffer.from(auth||'');
+  if(actual.length!==expected.length||!require('node:crypto').timingSafeEqual(actual,expected))return 401;
+  if(body?.serial!==serial||!Array.isArray(body.events)||body.events.length>100)return 400;
+  const rows=[];
+  for(const e of body.events){
+    if(typeof e?.pin!=='string'||!/^\d{1,12}$/.test(e.pin)||typeof e.local!=='string'||
+       !/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(e.local)||
+       !valid(e.local.slice(0,10))||Date.parse(e.local+'+05:45')>now.getTime()||
+       !Number.isInteger(e.flag)||e.flag< -1||e.flag>255)return 400;
+    rows.push(branch,serial,e.pin,e.local,e.flag,now.toISOString());
+  }
+  if(rows.length)await q('INSERT INTO k40_event (branch,serial,pin,local_at,flag,received) VALUES '+
+    body.events.map(()=>'(?,?,?,?,?,?)').join(',')+' ON DUPLICATE KEY UPDATE received=received',rows);
+  await q('INSERT INTO k40_sync (branch,serial,seen) VALUES (?,?,?) ON DUPLICATE KEY UPDATE seen=VALUES(seen)',[branch,serial,now.toISOString()]);
+  return 200;
+}
 function mount(app,authenticate,active,query){
   let ready;
   async function init(){
@@ -161,6 +193,16 @@ function mount(app,authenticate,active,query){
     await purge();
     setInterval(()=>purge().catch(()=>console.error('Attendance photo cleanup failed')),3600000).unref();
   }
+  app.post('/api/k40/sync',async(req,res)=>{
+    try{
+      const exec=async(sql,args)=>{
+        await (ready ||= init().catch(e=>{ready=null;throw e}));
+        return query(sql,args);
+      };
+      const status=await receive(exec,process.env,req.headers.authorization,req.body);
+      res.status(status).json({accepted:status===200?req.body.events.length:null});
+    }catch{res.status(503).json({error:'Sync unavailable'})}
+  });
   app.post('/api/workforce',authenticate,active,async(req,res)=>{
     res.set('Cache-Control','no-store');
     try{
@@ -173,4 +215,4 @@ function mount(app,authenticate,active,query){
     }
   });
 }
-module.exports={mount,handle,schema};
+module.exports={receive,mount,handle,schema};
