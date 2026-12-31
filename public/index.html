@@ -497,6 +497,7 @@
           <div><h2>Employees</h2><p>Team records, roles and access.</p></div>
           <div class="button-row">
             <button class="btn-export" id="btnExportEmployees"><span data-lucide="download"></span> Export CSV</button>
+            <a class="btn btn-outline" href="/employee-access.html">Link employee to login</a>
             <button class="btn btn-green" id="btnNewEmployee"><span data-lucide="plus"></span> New employee</button>
           </div>
         </div>
@@ -527,6 +528,7 @@
 
         <div class="employee-subview" id="employeeSubview-team" style="display:none;">
           <div class="sec-header"><div><p>People with a login to this ERP, and the role each one has.</p></div>
+            <a class="btn btn-outline btn-sm" href="/employee-access.html">Link existing employee</a>
             <button class="btn btn-green btn-sm" id="btnInviteTeamMember"><span data-lucide="user-plus"></span> Invite team member</button>
           </div>
           <div class="tbl-wrap">
@@ -1604,3 +1606,4 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
+
