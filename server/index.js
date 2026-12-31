@@ -190,6 +190,7 @@ const { move, HQ } = require('./dispatch');
 require('./dealer-routes')(app);
 require('./finance').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./workforce').mount(app,authenticate,requireActiveAccess,query);
+require('./employee-access').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 const imports = require('./imports');
 app.post('/api/imports', authenticate, requireRole('Owner'), async (req, res) => {
   try {
@@ -529,3 +530,4 @@ if (require.main === module) {
 }
 
 module.exports = app;
+
