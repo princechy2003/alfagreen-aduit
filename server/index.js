@@ -13,6 +13,7 @@ const {
 } = require('./access');
 const { signToken, signV2Token, revokeV2Session, verifyPassword } = require('./auth');
 const loginLimiter=require('./login-guard').createLimiter();
+const {temporaryLogin}=require('./staff-provision');
 const bcrypt = require('bcryptjs');
 const webpush = require('web-push');
 
@@ -63,7 +64,8 @@ app.get('/api/health', async (req,res) => {
     if (!await migration) return res.status(503).json({ok:false,stage:failureStage});
     await query('SELECT f.entry_id FROM finance_receipts f JOIN finance_requests r ON r.id=f.request_id JOIN finance_days d ON d.branch_id=r.branch_id LIMIT 0');
     await query('SELECT v.id FROM vehicles v JOIN import_units i ON i.vehicle_id=v.id JOIN dealer_units d ON d.vehicle_id=v.id LIMIT 0');
-    res.json({ok:true,release:'operations-3'});
+    await query('SELECT user_id,employee_id,code_hash,expires_at FROM staff_activation LIMIT 0');
+    res.json({ok:true,release:'operations-3',staffOnboarding:2});
   } catch { res.status(503).json({ok:false,stage:'database'}); }
 });
 
@@ -96,12 +98,18 @@ app.post('/api/auth/login', async (req, res) => {
     const rows = await query('SELECT * FROM users WHERE email = ?', [email.trim()]);
     if (!rows.length) return res.status(401).json({ error: 'Invalid email or password' });
     const u = rows[0];
-    if (!u.is_active) return res.status(401).json({ error: 'Account suspended' });
+    if (!u.is_active) {
+      // A correct temporary password leads only to setup, never to an ERP session.
+      // Old clients cannot activate a locked staff account or receive a bearer token.
+      if(client==='v2'&&await temporaryLogin(query,u.email,password))return res.status(428).json({setupRequired:true,error:'Set your permanent password to activate your staff account.'});
+      return res.status(401).json({ error:'Invalid email or password, or account unavailable. Contact your account manager.' });
+    }
     const ok = await verifyPassword(password, u.password_hash);
     if (!ok) return res.status(401).json({ error: 'Invalid email or password' });
     await run('UPDATE users SET last_login = NOW() WHERE id = ?', [u.id]);
     const access = await loadUserAccess(u);
     if (access.suspended || access.profile?.status!=='active') return res.status(403).json({ error: 'Account inactive or missing role/branch configuration. Contact the owner.' });
+    if(access.roleId==='staff_self'&&client!=='v2')return res.status(403).json({error:'Staff-only accounts must sign in at the ERP V2 staff portal (/v2/).'});
     const token = client==='v2'?await signV2Token(u.id):signToken(u.id);
     loginLimiter.success(email.trim());
     const profile = toPublicProfile(access);
