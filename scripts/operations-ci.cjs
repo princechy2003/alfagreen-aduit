@@ -46,10 +46,12 @@ async function check(){
     await page.goto(url+'/finance.html');
     await page.waitForLoadState('networkidle');
     console.log((await page.locator('body').innerText()).slice(0,1200));
+    await page.click('.tab[data-tab="receipts"]');
     await page.getByText('AG-'+data.receipts[0].number,{exact:true}).waitFor({timeout:10000});
     await page.goto(url+'/staff.html');
     await page.locator('#alerts:not(:empty)').waitFor({timeout:10000});
     assert.equal(await page.locator('#camera').isVisible(),false);
+    await page.click('.tab[data-tab="device"]');
     await page.fill('[name=label]','Itahari');
     page.on('dialog',dialog=>dialog.accept());
     await page.click('#devices form button');
