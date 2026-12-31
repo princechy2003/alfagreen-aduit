@@ -39,10 +39,16 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  useEffect(()=>{
+    const expired=()=>{clearToken();setUser(null);setProfile(null);};
+    window.addEventListener('ag-session-expired',expired);
+    return()=>window.removeEventListener('ag-session-expired',expired);
+  },[]);
+
   const login = useCallback(async (email, password) => {
     const result = await api("/api/auth/login", {
       method: "POST",
-      body: { email, password },
+      body: { email, password, client: "v2" },
     });
     if (!result.token) throw new Error("Invalid login response from server.");
     if (!result.profile) {
@@ -61,7 +67,7 @@ export function AuthProvider({ children }) {
     try {
       if (getToken()) await api("/api/auth/logout", { method: "POST", body: {} });
     } catch {
-      // Sign out locally even when the server is unreachable.
+      // Sign out locally. A network failure can prevent remote revocation; the server session expires automatically.
     }
     clearToken();
     setUser(null);

@@ -33,10 +33,12 @@ export async function api(path, options = {}) {
     headers: requestHeaders,
     body: payload,
     signal,
+    cache: 'no-store',
   });
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
+    if(response.status===401&&token&&typeof window!=="undefined")window.dispatchEvent(new Event("ag-session-expired"));
     throw new ApiError(
       data?.error || data?.message || `Request failed (${response.status})`,
       response.status,

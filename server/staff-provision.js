@@ -1,0 +1,90 @@
+'use strict';
+const {randomUUID,randomBytes,createHash,timingSafeEqual}=require('node:crypto');
+const {createLimiter}=require('./login-guard');
+const fail=(ok,message='Access denied',status=403)=>{if(!ok)throw Object.assign(new Error(message),{httpStatus:status});};
+const DOMAIN='staff.alfa.jagannathconstructionnepal.com';
+const role='staff_self';
+const normal=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+const digest=c=>createHash('sha256').update(c).digest('hex');
+function alias(name,code){const local=name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\.|\.$/g,'').slice(0,50).replace(/\.$/,'');return local&&local+'@'+DOMAIN;}
+const known=name=>name&&/[a-z]/i.test(name)&&!/(^device user\b|^unknown\b|^pending\b|^staff \d|^employee \d)/i.test(name.trim());
+function authorized(a){fail(a?.isOwner&&a.profile?.status==='active'&&!a.suspended);}
+async function plan(q,a){
+ authorized(a);
+ const employees=await q("SELECT e.id,e.employee_code,e.full_name,e.branch_id,e.status FROM employees e JOIN branches b ON b.id=e.branch_id WHERE e.deleted_at IS NULL AND b.status='active' ORDER BY e.full_name",[]);
+ const users=await q("SELECT u.id,u.email,u.full_name,u.is_active,p.employee_id,p.branch_id FROM users u LEFT JOIN user_profiles p ON p.auth_user_id=u.id",[]);
+ const profiles=await q("SELECT id,employee_id,email,full_name,branch_id,auth_user_id FROM user_profiles",[]);
+ const activations=await q("SELECT user_id,employee_id,expires_at FROM staff_activation",[]);
+ const claimed=new Set([...users,...profiles].map(u=>normal(u.email)));
+ const rows=employees.map(e=>{
+  const link=profiles.find(p=>p.employee_id===e.id), proposed=alias(e.full_name,e.employee_code);
+  const activation=activations.find(p=>p.employee_id===e.id&&p.user_id===link?.auth_user_id);
+  if(link)return {...e,alias:link.email,state:activation?'pending_activation':'already_linked'};
+  if(e.status!=='active')return {...e,alias:null,state:'inactive'};
+  if(!known(e.full_name)||!proposed)return {...e,alias:null,state:'identity_review'};
+  if([...users,...profiles].some(u=>normal(u.full_name)===normal(e.full_name)))return {...e,alias:null,state:'existing_account_review'};
+  if(employees.filter(x=>normal(x.full_name)===normal(e.full_name)).length!==1||claimed.has(proposed))return {...e,alias:proposed,state:'duplicate_review'};
+  claimed.add(proposed);return {...e,alias:proposed,state:'ready'};
+ });
+ return {rows};
+}
+async function provision(q,a,employeeId,hashPassword,now=Date.now()){
+ authorized(a);fail(typeof employeeId==='string'&&employeeId.length<=128,'Invalid employee',400);
+ const [employee]=await q("SELECT id,employee_code,full_name,branch_id,status FROM employees WHERE id=? AND deleted_at IS NULL FOR UPDATE",[employeeId]);
+ fail(employee?.status==='active'&&employee.branch_id,'Active staff and branch required',400);
+ // Re-run live roster/account checks while the employee is locked.
+ const candidate=(await plan(q,a)).rows.find(r=>r.id===employeeId);
+ fail(candidate&&['ready','pending_activation'].includes(candidate.state),'Existing account or identity requires review',409);
+ let userId;
+ const code=randomBytes(24).toString('hex'),expires=Math.floor(now/1000)+48*60*60;
+ if(candidate.state==='pending_activation'){
+  const [existing]=await q('SELECT a.user_id,u.is_active FROM staff_activation a JOIN users u ON u.id=a.user_id WHERE a.employee_id=? FOR UPDATE',[employeeId]);
+  fail(existing&&!Number(existing.is_active),'Account is active; do not reset it here',409);
+  userId=existing.user_id;
+  await q('UPDATE staff_activation SET code_hash=?,expires_at=? WHERE user_id=?',[digest(code),expires,userId]);
+ }else{
+  // An isolated role with no business permissions. Never reuse a role with grants.
+  const [existingRole]=await q('SELECT id,name FROM roles WHERE id=? FOR UPDATE',[role]);
+  if(!existingRole)await q('INSERT INTO roles (id,name,description) VALUES (?,?,?)',[role,'Staff Self Service','Own profile, attendance, salary, tasks and leave only']);
+  else fail(existingRole.name==='Staff Self Service','Role configuration requires review',409);
+  const [grant]=await q('SELECT role_id FROM role_permissions WHERE role_id=? AND allow=1 LIMIT 1',[role]);fail(!grant,'Staff self-service role has unexpected permissions',409);
+  userId=randomUUID();
+  const lockedHash=await hashPassword(randomBytes(32).toString('hex'));
+  await q('INSERT INTO users (id,email,password_hash,full_name,is_active) VALUES (?,?,?,?,?)',[userId,candidate.alias,lockedHash,employee.full_name,0]);
+  await q('INSERT INTO user_profiles (id,auth_user_id,email,full_name,status,role_id,employee_id,branch_id) VALUES (?,?,?,?,?,?,?,?)',[randomUUID(),userId,candidate.alias,employee.full_name,'suspended',role,employeeId,employee.branch_id]);
+  await q('INSERT INTO staff_activation (user_id,employee_id,code_hash,expires_at) VALUES (?,?,?,?)',[userId,employeeId,digest(code),expires]);
+ }
+ await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'staff_activation_issued','employees',employeeId,'Locked staff login activation issued; existing passwords unchanged']);
+ return {employee:employee.full_name,alias:candidate.alias,activationCode:code,expiresAt:new Date(expires*1000).toISOString()};
+}
+async function activate(q,b,hashPassword,now=Date.now()){
+ fail(typeof b.email==='string'&&b.email.length<=255&&typeof b.code==='string'&&/^[a-f0-9]{48}$/.test(b.code)&&typeof b.password==='string'&&b.password.length>=12&&Buffer.byteLength(b.password)<=72,'Invalid activation or password (minimum 12 characters)',400);
+ const [row]=await q("SELECT a.user_id,a.employee_id,a.code_hash,a.expires_at,u.is_active,u.full_name,p.role_id,p.status,p.branch_id,e.status AS employment,e.branch_id AS employee_branch FROM staff_activation a JOIN users u ON u.id=a.user_id JOIN user_profiles p ON p.auth_user_id=u.id AND p.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.deleted_at IS NULL WHERE u.email=? FOR UPDATE",[b.email.trim().toLowerCase()]);
+ fail(row&&!Number(row.is_active)&&row.status==='suspended'&&row.role_id===role&&row.employment==='active'&&row.branch_id===row.employee_branch&&row.expires_at>Math.floor(now/1000),'Activation unavailable or expired',400);
+ fail(timingSafeEqual(Buffer.from(row.code_hash,'hex'),Buffer.from(digest(b.code),'hex')),'Activation unavailable or expired',400);
+ const norm=v=>normal(v).replace(/[^a-z0-9]/g,'');
+ fail(norm(b.password)!==norm(row.full_name)&&!norm(b.password).includes(norm(b.email.split('@')[0])),'Choose a password other than your name or login',400);
+ const hash=await hashPassword(b.password);
+ await q('UPDATE users SET password_hash=?,is_active=1 WHERE id=?',[hash,row.user_id]);
+ await q("UPDATE user_profiles SET status='active' WHERE auth_user_id=? AND employee_id=?",[row.user_id,row.employee_id]);
+ await q('DELETE FROM staff_activation WHERE user_id=?',[row.user_id]);
+ await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),row.user_id,b.email,'staff_activation_completed','employees',row.employee_id,'Employee activated own account']);
+ return {ok:true};
+}
+function mount(app,auth,active,pool,hashPassword){
+ const limiter=createLimiter();
+ const route=(fn,write)=>async(req,res)=>{
+  res.set('Cache-Control','no-store, private');let conn;
+  try{if(write){conn=await pool.getConnection();await conn.beginTransaction();}const q=async(sql,args)=>(await (conn||pool).execute(sql,args))[0];const result=await fn(q,req);if(conn)await conn.commit();res.json(result);}
+  catch(e){if(conn)await conn.rollback().catch(()=>{});if(!e.httpStatus&&e.code!=='ER_DUP_ENTRY')console.error('Staff provisioning',e.code);res.status(e.httpStatus||(e.code==='ER_DUP_ENTRY'?409:500)).json({error:e.httpStatus?e.message:e.code==='ER_DUP_ENTRY'?'Account already exists; review before retry':'Staff provisioning unavailable'});}
+  finally{conn?.release();}
+ };
+ const v2=(req,res,next)=>req.v2Session?next():res.status(401).json({error:'Sign in using the V2 portal'});
+ app.get('/api/v2/staff-provision',auth,active,v2,route((q,r)=>plan(q,r.access),false));
+ app.post('/api/v2/staff-provision',auth,active,v2,route(async(q,r)=>{if(Array.isArray(r.body.employees)){authorized(r.access);const ids=[...new Set(r.body.employees)];fail(ids.length>=1&&ids.length<=50&&ids.every(x=>typeof x==='string'&&x.length<=128),'Select 1–50 employees',400);const issued=[];for(const id of ids.sort())issued.push(await provision(q,r.access,id,hashPassword));return {issued};}return provision(q,r.access,r.body.employee,hashPassword);},true));
+ app.post('/api/v2/staff-activate',(req,res,next)=>{
+  const email=typeof req.body?.email==='string'?req.body.email.trim().slice(0,255):'invalid';
+  if(!limiter.attempt(req.ip||'unknown',email))return res.status(429).json({error:'Too many activation attempts. Try again later.'});next();
+ },route((q,r)=>activate(q,r.body,hashPassword),true));
+}
+module.exports={mount,plan,provision,activate,alias,known};

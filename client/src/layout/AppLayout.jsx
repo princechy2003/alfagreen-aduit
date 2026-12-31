@@ -78,7 +78,7 @@ export default function AppLayout() {
         </nav>
 
         <div className="sidebar-foot">
-          <a href={LEGACY_APP_URL} target="_blank" rel="noreferrer">Existing ERP workflows</a>
+          {canOpen(profile,"head")&&<a href={LEGACY_APP_URL} target="_blank" rel="noreferrer">Existing ERP workflows</a>}
           <button type="button" className="btn btn-ghost btn-block" onClick={handleLogout} disabled={loggingOut}>
             {loggingOut ? "Signing out…" : "Log out"}
           </button>

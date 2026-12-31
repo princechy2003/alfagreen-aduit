@@ -10,6 +10,24 @@ jobs:
   preview:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_RANDOM_ROOT_PASSWORD: 'yes'
+          MARIADB_DATABASE: alfa_ci
+          MARIADB_USER: test_erp
+          MARIADB_PASSWORD: local_fixture
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=4s --health-retries=20
+    env:
+      MARIADB_HOST: 127.0.0.1
+      MARIADB_USER: test_erp
+      MARIADB_PASSWORD: local_fixture
+      MARIADB_DATABASE: alfa_ci
+      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,7 +39,9 @@ jobs:
       - run: npm run typecheck --prefix client
       - run: npm run build:v2 --prefix client
       - run: node --check server/index.js
-      - run: node --test server/workforce.test.js server/k40.test.js server/k40-attendance.test.js server/employee-access.test.js server/finance.test.js server/dealer-controls.test.js server/dispatch.test.js server/imports.test.js server/v2-people.test.js
+      - run: node --test server/workforce.test.js server/k40.test.js server/k40-attendance.test.js server/employee-access.test.js server/finance.test.js server/dealer-controls.test.js server/dispatch.test.js server/imports.test.js server/v2-people.test.js server/staff-private.test.js
+      - run: npm install --prefix server --ignore-scripts --no-audit --no-fund
+      - run: node scripts/staff-private-ci.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -36,3 +56,4 @@ jobs:
             client/dist
             v2-desktop-check.png
             v2-mobile-check.png
+            v2-staff-mobile-check.png

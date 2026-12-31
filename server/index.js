@@ -11,7 +11,8 @@ const {
   requireActiveAccess, requirePermission, requireRole, hasPermission,
   permissionDenied, branchDenied, loadUserAccess, toPublicProfile,
 } = require('./access');
-const { signToken, verifyPassword } = require('./auth');
+const { signToken, signV2Token, revokeV2Session, verifyPassword } = require('./auth');
+const loginLimiter=require('./login-guard').createLimiter();
 const bcrypt = require('bcryptjs');
 const webpush = require('web-push');
 
@@ -87,18 +88,22 @@ app.use('/api', async (req,res,next) => {
 
 // ---- Auth ----
 app.post('/api/auth/login', async (req, res) => {
+  res.set('Cache-Control','no-store');
   try {
-    const { email, password } = req.body || {};
-    const rows = await query('SELECT * FROM users WHERE email = ?', [email]);
+    const { email, password, client } = req.body || {};
+    if(typeof email!=='string'||email.length>255||typeof password!=='string'||!password.length||Buffer.byteLength(password)>256)return res.status(400).json({error:'Invalid email or password'});
+    if(!loginLimiter.attempt(req.ip||'unknown',email.trim()))return res.status(429).json({error:'Too many login attempts. Try again in 15 minutes.'});
+    const rows = await query('SELECT * FROM users WHERE email = ?', [email.trim()]);
     if (!rows.length) return res.status(401).json({ error: 'Invalid email or password' });
     const u = rows[0];
     if (!u.is_active) return res.status(401).json({ error: 'Account suspended' });
     const ok = await verifyPassword(password, u.password_hash);
     if (!ok) return res.status(401).json({ error: 'Invalid email or password' });
     await run('UPDATE users SET last_login = NOW() WHERE id = ?', [u.id]);
-    const token = signToken(u.id);
     const access = await loadUserAccess(u);
-    if (access.suspended) return res.status(403).json({ error: 'Account inactive or missing role/branch configuration. Contact the owner.' });
+    if (access.suspended || access.profile?.status!=='active') return res.status(403).json({ error: 'Account inactive or missing role/branch configuration. Contact the owner.' });
+    const token = client==='v2'?await signV2Token(u.id):signToken(u.id);
+    loginLimiter.success(email.trim());
     const profile = toPublicProfile(access);
     const user = { id: u.id, email: u.email, full_name: u.full_name };
     res.json({
@@ -110,13 +115,15 @@ app.post('/api/auth/login', async (req, res) => {
       error: null,
     });
   } catch (err) {
-    console.error('LOGIN ERR:', err);
-    res.status(500).json({ error: String(err && err.message ? err.message : err) });
+    console.error('LOGIN ERR:', err.code);
+    res.status(500).json({ error:'Sign-in service unavailable' });
   }
 });
 
 app.post('/api/auth/logout', authenticate, async (req, res) => {
-  res.json({ ok: true });
+  res.set('Cache-Control','no-store');
+  try {if(req.v2Session)await revokeV2Session(req.v2Session,req.userId);res.json({ok:true});}
+  catch{res.status(503).json({error:'Sign-out service unavailable'});}
 });
 
 app.get('/api/auth/user', authenticate, async (req, res) => {
@@ -124,6 +131,7 @@ app.get('/api/auth/user', authenticate, async (req, res) => {
 });
 
 app.get('/api/auth/me', authenticate, requireActiveAccess, async (req, res) => {
+  res.set('Cache-Control','no-store');
   res.json({
     user: { id: req.user.id, email: req.user.email, full_name: req.user.full_name },
     profile: toPublicProfile(req.access),
@@ -194,6 +202,8 @@ require('./workforce').mount(app,authenticate,requireActiveAccess,query);
 require('./employee-access').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./v2-people').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./v2-operations').mount(app,authenticate,requireActiveAccess,require('./db').pool);
+require('./staff-private').mount(app,authenticate,requireActiveAccess,require('./db').pool);
+require('./staff-provision').mount(app,authenticate,requireActiveAccess,require('./db').pool,require('./auth').hashPassword);
 const imports = require('./imports');
 app.post('/api/imports', authenticate, requireRole('Owner'), async (req, res) => {
   try {
@@ -282,9 +292,10 @@ app.post('/api/create-sale', authenticate, requirePermission('sales'), async (re
 });
 
 // ---- Create staff account ----
-app.post('/api/create-staff-account', authenticate, requirePermission('employees'), async (req, res) => {
+app.post('/api/create-staff-account', authenticate, requireRole('Owner','Admin'), requirePermission('employees'), async (req, res) => {
   try {
     const { email, password, full_name, role, role_id, employee_id, branch_id } = req.body || {};
+    if(typeof password!=='string'||password.length<12||Buffer.byteLength(password)>72)return res.status(400).json({error:'Use at least 12 characters and at most 72 bytes'});
     const id = 'user_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     const profileId = 'profile_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
     const hash = await bcrypt.hash(password, 12);
@@ -324,7 +335,7 @@ app.post('/api/create-staff-account', authenticate, requirePermission('employees
 });
 
 // ---- Reset staff password ----
-app.post('/api/reset-staff-password', authenticate, requirePermission('employees'), async (req, res) => {
+app.post('/api/reset-staff-password', authenticate, requireRole('Owner','Admin'), requirePermission('employees'), async (req, res) => {
   try {
     const { user_id, auth_user_id, new_password } = req.body || {};
     if(typeof new_password!=='string'||new_password.length<12||Buffer.byteLength(new_password)>72)
@@ -346,7 +357,9 @@ app.post('/api/reset-staff-password', authenticate, requirePermission('employees
       return branchDenied(res);
     }
     const hash = await bcrypt.hash(new_password, 12);
-    await run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, targetId]);
+    const tx=await require('./db').pool.getConnection();
+    try{await tx.beginTransaction();await tx.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hash,targetId]);await tx.execute('DELETE FROM erp_v2_sessions WHERE user_id=?',[targetId]);await tx.commit();}
+    catch(e){await tx.rollback();throw e;}finally{tx.release();}
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -359,7 +372,7 @@ app.post('/api/create-backup', authenticate, requireRole('Owner', 'Admin'), requ
     if (req.access.branchId) {
       return branchDenied(res, 'full backup is only available to users with access to all branches');
     }
-    const tables = ['branches','roles','permissions','role_permissions','suppliers','employees','user_profiles','customers','vehicles','purchases','purchase_items','sales','payments','payment_history','expenses','expense_categories','service_jobs','service_job_parts','spare_parts','rc_records','inquiries','customer_documents','inventory_transfers','settings','activity_logs'];
+    const tables = ['branches','roles','permissions','role_permissions','suppliers','employees','user_profiles','customers','vehicles','purchases','purchase_items','sales','payments','payment_history','expenses','expense_categories','service_jobs','service_job_parts','spare_parts','rc_records','inquiries','customer_documents','inventory_transfers','settings','activity_logs','staff_salary_terms','staff_salary_periods','staff_salary_payments'];
     if (req.access.isOwner) tables.push('import_shipments','import_units','dealer_units','dealer_payments');
     const backup = {};
     if (req.access.isOwner) backup.dealers = await query('SELECT id,company,location,email,active FROM dealers');

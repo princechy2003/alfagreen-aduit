@@ -34,6 +34,13 @@ def handler(route):
     if p=='/api/auth/login': data={**demo,'token':'synthetic-fixture-token'}
     elif p=='/api/auth/me':data=demo
     elif p=='/api/auth/logout':data={'ok':True}
+    elif p=='/api/v2/staff-provision':
+        data={'rows':[{'id':'demo-e1','full_name':'Example Employee','employee_code':'DEMO-001','alias':'example.employee@staff.example.invalid','state':'ready'}]}
+    elif p=='/api/v2/staff-activate':data={'ok':True}
+    elif p.startswith('/api/v2/staff/'):
+        if req.method=='POST':data={'ok':True}
+        else:
+            data={'profile':employee,'canManage':demo['profile']['role']['name']=='Owner','today':'2026-12-31','attendance':{'rows':att['rows'],'totals':totals,'configured':True,'mapped':True},'salary':{'current':{'effective_month':'2026-12','amount':'42000.00'},'legacy':None,'terms':[{'effective_month':'2026-12','amount':'42000.00'}],'periods':[{'id':'period1','salary_month':'2026-12','due':'42000.00','paid':'10000.00','balance':'32000.00','status':'partial'}],'payments':[{'id':'p1','salary_month':'2026-12','amount':'10000.00','paid_on':'2026-12-31','method':'cash','reference':'DEMO-PAYMENT'}],'year':'2026'}}
     elif p=='/api/v2/summary':data={'metrics':{'stock':[{'status':'available','count':1}],'people':[{'status':'active','count':len(staffs)}],'financePending':1,'reportedToday':'250'},'scope':'all','asOf':'2026-12-31'}
     elif p=='/api/v2/employees' and req.method=='POST':
         item={**employee,**body,'id':'new-demo','branch_name':branch['name'],'login_linked':0};staffs.append(item);data={'id':item['id']}
@@ -68,6 +75,9 @@ with sync_playwright() as pw:
     expect(page.get_by_text('Example Employee',exact=True)).to_be_visible()
     page.get_by_role('link',name='Example Employee DEMO-001').click()
     expect(page.get_by_role('heading',name='Example Employee')).to_be_visible()
+    page.get_by_role('tab',name='Salary',exact=True).click()
+    expect(page.get_by_role('heading',name='Monthly salary statements')).to_be_visible()
+    expect(page.get_by_role('heading',name='Record salary paid')).to_be_visible()
     page.get_by_role('tab',name='Attendance').click()
     expect(page.get_by_text('2026-12-31',exact=True)).to_be_visible()
     page.get_by_role('link',name='View attendance report').click()
@@ -106,9 +116,26 @@ with sync_playwright() as pw:
     demo['profile']={**profile,'role':{'name':'Staff'},'role_id':'staff','employee_id':'demo-e1','permissions':[]}
     scoped=browser.new_context()
     scoped.route(origin+'/**',handler)
-    scoped.add_init_script("localStorage.setItem('ag_react_access_token','synthetic-fixture-token')")
+    scoped.add_init_script("sessionStorage.setItem('ag_v2_session','synthetic-fixture-token')")
     staffpage=scoped.new_page();staffpage.goto(origin+'/v2/dealers')
+    expect(staffpage.get_by_role('heading',name='You do not have access to this page.')).to_be_visible()
+    staffpage.goto(origin+'/v2/')
+    expect(staffpage.get_by_role('heading',name='My staff profile')).to_be_visible()
+    expect(staffpage.get_by_role('heading',name='Example Employee')).to_be_visible()
+    expect(staffpage.get_by_role('link',name='Employees',exact=True)).to_have_count(0)
+    staffpage.get_by_role('tab',name='Check-in & out').click()
+    expect(staffpage.get_by_text('08:00:00',exact=True)).to_be_visible()
+    expect(staffpage.get_by_text('17:30:00',exact=True)).to_be_visible()
+    staffpage.get_by_role('tab',name='Salary',exact=True).click()
+    expect(staffpage.get_by_role('heading',name='Monthly salary statements')).to_be_visible()
+    expect(staffpage.get_by_role('heading',name='Record salary paid')).to_have_count(0)
+    staffpage.get_by_role('tab',name='Payment history').click()
+    expect(staffpage.get_by_text('DEMO-PAYMENT',exact=True)).to_be_visible()
+    staffpage.set_viewport_size({'width':390,'height':844})
+    assert staffpage.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Staff portal overflow'
+    staffpage.screenshot(path=str(root.parent.parent/'v2-staff-mobile-check.png'))
+    staffpage.goto(origin+'/v2/employees/demo-e2')
     expect(staffpage.get_by_role('heading',name='You do not have access to this page.')).to_be_visible()
     assert not errors, errors
     browser.close()
-print('V2 browser smoke passed: auth, deep link, employee create/edit, profile, attendance CSV, native routes, mobile overflow, owner-only route denial.')
+print('V2 browser smoke passed: auth, deep link, employee create/edit, profile, attendance CSV, native routes, mobile overflow, owner-only route denial, self-service profile, private attendance and salary, staff route isolation.')
