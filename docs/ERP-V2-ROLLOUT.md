@@ -13,7 +13,7 @@ npm run build:v2 --prefix client
 node --test server/*.test.js
 node scripts/stage-v2.mjs
 ```
-Start the existing Express service with staging configuration; open /v2/ on that staging host. Test browser using Python Playwright and Chrome with CHROME_BIN set; scripts/v2-browser-check.py uses synthetic HTTP responses. GitHub preview checks produce a compiled preview artifact and synthetic screenshots; they do not deploy. Existing production workflow runs on main; do not merge just to preview.
+Start the existing Express service with staging configuration; open /v2/ on that staging host. Test browser using Python Playwright and Chrome with CHROME_BIN set; scripts/v2-browser-check.py uses synthetic HTTP responses. GitHub preview checks produce a compiled preview artifact and synthetic screenshots; they do not deploy. The proposed production workflow builds and copies the versioned /v2/ assets before FTPS upload, but runs only on main or explicit dispatch. Do not merge or dispatch just to preview; back up and validate production first.
 
 ## Phases and remaining acceptance
 1. Unified responsive React shell, native routes and legacy fallback. Migrate remaining forms and dealer self-service; test production-like browser sessions.
