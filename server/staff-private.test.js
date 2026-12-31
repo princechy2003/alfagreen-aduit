@@ -81,13 +81,14 @@ test('owner-only provisioning skips existing and unresolved identities, locks ne
  assert.equal(rows.find(r=>r.id==='e1').state,'already_linked');
  assert.equal(rows.find(r=>r.id==='e4').state,'identity_review');
  assert.equal(rows.find(r=>r.id==='e6').state,'existing_account_review');
- assert.equal(rows.find(r=>r.id==='e5').alias,'unlinked.person@staff.alfa.jagannathconstructionnepal.com');
+ assert.equal(rows.find(r=>r.id==='e5').alias,'unlinked.person@gmail.com');
  await assert.rejects(plan(q,admin),/denied/);
  await assert.rejects(provision(q,staff,'e5',async x=>'hash-'+x,now.getTime()),/denied/);
  await assert.rejects(provision(q,owner,'e1',async x=>'hash-'+x,now.getTime()),/requires review/);
  const created=await provision(q,owner,'e5',async x=>'hash-'+x,now.getTime());
  assert.equal(db.prepare('SELECT is_active FROM users WHERE email=?').get(created.alias).is_active,0);
  assert.equal(db.prepare('SELECT status FROM user_profiles WHERE employee_id=?').get('e5').status,'suspended');
+ assert.match(created.activationCode,/^[a-z]{24}$/);
  assert.notEqual(db.prepare('SELECT code_hash FROM staff_activation').get().code_hash,created.activationCode);
  await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'unlinkedperson'},async x=>'hash-'+x,now.getTime()),/other than/);
  await assert.rejects(activate(q,{email:created.alias,code:'0'.repeat(48),password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
@@ -105,4 +106,12 @@ test('login guard throttles repeated email attempts, handles expiry and success'
  for(let i=0;i<8;i++)assert.equal(lim.attempt('ip'+i,'A@demo.invalid'),true);
  assert.equal(lim.attempt('new','a@demo.invalid'),false);n=1001;assert.equal(lim.attempt('new','a@demo.invalid'),true);
  lim.success('a@demo.invalid');assert.equal(lim.attempt('new','a@demo.invalid'),true);
+});
+
+test('Gmail aliases remain internal and canonical collisions with current account are held for review',async()=>{
+ const {db,q,owner}=fixture();
+ db.prepare("INSERT INTO users VALUES (?,?,?,?,?)").run('existing','unlinkedperson+old@googlemail.com','original','Different Person',1);
+ const rows=(await plan(q,owner)).rows;
+ assert.equal(rows.find(r=>r.id==='e5').state,'duplicate_review');
+ await assert.rejects(provision(q,owner,'e5',async x=>'hash-'+x,now.getTime()),/requires review/);
 });

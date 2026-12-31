@@ -1,10 +1,14 @@
 'use strict';
-const {randomUUID,randomBytes,createHash,timingSafeEqual}=require('node:crypto');
+const {randomUUID,randomBytes,randomInt,createHash,timingSafeEqual}=require('node:crypto');
 const {createLimiter}=require('./login-guard');
 const fail=(ok,message='Access denied',status=403)=>{if(!ok)throw Object.assign(new Error(message),{httpStatus:status});};
-const DOMAIN='staff.alfa.jagannathconstructionnepal.com';
+const DOMAIN='gmail.com'; // ERP sign-in aliases only, never verified mailbox addresses.
 const role='staff_self';
 const normal=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+// Gmail ignores dots and +tags. Do not reserve a second internal login for a
+// canonical Gmail address already present on a user or pre-provisioned profile.
+const canonical=v=>{const [local,domain]=normal(v).split('@');return ['gmail.com','googlemail.com'].includes(domain)?local.split('+')[0].replaceAll('.','')+'@gmail.com':normal(v);};
+const temporaryPassword=()=>Array.from({length:24},()=>String.fromCharCode(97+randomInt(26))).join('');
 const digest=c=>createHash('sha256').update(c).digest('hex');
 function alias(name,code){const local=name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\.|\.$/g,'').slice(0,50).replace(/\.$/,'');return local&&local+'@'+DOMAIN;}
 const known=name=>name&&/[a-z]/i.test(name)&&!/(^device user\b|^unknown\b|^pending\b|^staff \d|^employee \d)/i.test(name.trim());
@@ -15,7 +19,7 @@ async function plan(q,a){
  const users=await q("SELECT u.id,u.email,u.full_name,u.is_active,p.employee_id,p.branch_id FROM users u LEFT JOIN user_profiles p ON p.auth_user_id=u.id",[]);
  const profiles=await q("SELECT id,employee_id,email,full_name,branch_id,auth_user_id FROM user_profiles",[]);
  const activations=await q("SELECT user_id,employee_id,expires_at FROM staff_activation",[]);
- const claimed=new Set([...users,...profiles].map(u=>normal(u.email)));
+ const claimed=new Set([...users,...profiles].map(u=>canonical(u.email)));
  const rows=employees.map(e=>{
   const link=profiles.find(p=>p.employee_id===e.id), proposed=alias(e.full_name,e.employee_code);
   const activation=activations.find(p=>p.employee_id===e.id&&p.user_id===link?.auth_user_id);
@@ -23,8 +27,8 @@ async function plan(q,a){
   if(e.status!=='active')return {...e,alias:null,state:'inactive'};
   if(!known(e.full_name)||!proposed)return {...e,alias:null,state:'identity_review'};
   if([...users,...profiles].some(u=>normal(u.full_name)===normal(e.full_name)))return {...e,alias:null,state:'existing_account_review'};
-  if(employees.filter(x=>normal(x.full_name)===normal(e.full_name)).length!==1||claimed.has(proposed))return {...e,alias:proposed,state:'duplicate_review'};
-  claimed.add(proposed);return {...e,alias:proposed,state:'ready'};
+  if(employees.filter(x=>normal(x.full_name)===normal(e.full_name)).length!==1||claimed.has(canonical(proposed)))return {...e,alias:proposed,state:'duplicate_review'};
+  claimed.add(canonical(proposed));return {...e,alias:proposed,state:'ready'};
  });
  return {rows};
 }
@@ -36,7 +40,7 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now()){
  const candidate=(await plan(q,a)).rows.find(r=>r.id===employeeId);
  fail(candidate&&['ready','pending_activation'].includes(candidate.state),'Existing account or identity requires review',409);
  let userId;
- const code=randomBytes(24).toString('hex'),expires=Math.floor(now/1000)+48*60*60;
+ const code=temporaryPassword(),expires=Math.floor(now/1000)+48*60*60;
  if(candidate.state==='pending_activation'){
   const [existing]=await q('SELECT a.user_id,u.is_active FROM staff_activation a JOIN users u ON u.id=a.user_id WHERE a.employee_id=? FOR UPDATE',[employeeId]);
   fail(existing&&!Number(existing.is_active),'Account is active; do not reset it here',409);
@@ -58,7 +62,7 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now()){
  return {employee:employee.full_name,alias:candidate.alias,activationCode:code,expiresAt:new Date(expires*1000).toISOString()};
 }
 async function activate(q,b,hashPassword,now=Date.now()){
- fail(typeof b.email==='string'&&b.email.length<=255&&typeof b.code==='string'&&/^[a-f0-9]{48}$/.test(b.code)&&typeof b.password==='string'&&b.password.length>=12&&Buffer.byteLength(b.password)<=72,'Invalid activation or password (minimum 12 characters)',400);
+ fail(typeof b.email==='string'&&b.email.length<=255&&typeof b.code==='string'&&/^(?:[a-z]{24}|[a-f0-9]{48})$/.test(b.code)&&typeof b.password==='string'&&b.password.length>=12&&Buffer.byteLength(b.password)<=72,'Invalid activation or password (minimum 12 characters)',400);
  const [row]=await q("SELECT a.user_id,a.employee_id,a.code_hash,a.expires_at,u.is_active,u.full_name,p.role_id,p.status,p.branch_id,e.status AS employment,e.branch_id AS employee_branch FROM staff_activation a JOIN users u ON u.id=a.user_id JOIN user_profiles p ON p.auth_user_id=u.id AND p.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.deleted_at IS NULL WHERE u.email=? FOR UPDATE",[b.email.trim().toLowerCase()]);
  fail(row&&!Number(row.is_active)&&row.status==='suspended'&&row.role_id===role&&row.employment==='active'&&row.branch_id===row.employee_branch&&row.expires_at>Math.floor(now/1000),'Activation unavailable or expired',400);
  fail(timingSafeEqual(Buffer.from(row.code_hash,'hex'),Buffer.from(digest(b.code),'hex')),'Activation unavailable or expired',400);

@@ -60,7 +60,7 @@ export default function LoginPage() {
           <div className="auth-logo">AG</div>
           <p className="eyebrow">Alfa Green</p>
           <h2>{activation?"Activate staff account":"Welcome back"}</h2>
-          <p className="muted">{activation?"Enter the private code issued by the owner and choose your own password.":"Sign in to open your ERP dashboard."}</p>
+          <p className="muted">{activation?"Enter the private temporary password issued by the owner, then choose your own permanent password.":"Sign in to open your ERP dashboard."}</p>
 
           {success&&<div role="status" className="notice good">{success}</div>}
           {error && <div className="alert alert-error" role="alert">{error}</div>}
@@ -77,7 +77,7 @@ export default function LoginPage() {
                 required
               />
             </label>
-            {activation&&<label>One-time activation code<input value={code} onChange={e=>setCode(e.target.value)} required autoComplete="off" /></label>}
+            {activation&&<label>Temporary password / activation code<input type="password" value={code} onChange={e=>setCode(e.target.value)} required autoComplete="off" /></label>}
             <label>
               {activation?"New password (12+ characters)":"Password"}
               <input
@@ -96,7 +96,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <button className="btn btn-outline btn-block" type="button" onClick={()=>{setActivation(v=>!v);setError("");setSuccess("");setCode("");setPassword("");setConfirm("");}}>{activation?"Back to sign in":"Have an activation code?"}</button>
+          <button className="btn btn-outline btn-block" type="button" onClick={()=>{setActivation(v=>!v);setError("");setSuccess("");setCode("");setPassword("");setConfirm("");}}>{activation?"Back to sign in":"First-time staff setup"}</button>
           <p className="auth-footnote">
             Use your existing Alfa Green ERP account.
           </p>
