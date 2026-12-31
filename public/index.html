@@ -15,63 +15,19 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-</head>
+<link rel="stylesheet" href="/css/showroom.css"><link rel="icon" href="/mark.svg"><script type="module" src="/js/workspace.js"></script></head>
 <body class="auth-page" id="body">
 
 <!-- ══════════════════ AUTH SCREEN ══════════════════ -->
-<div class="auth-wrap" id="authScreen">
-  <div class="auth-left">
-    <div class="auth-left-brand">
-      <div class="auth-left-logo">
-        <div class="brand-icon">AG</div>
-        <div>
-          <div class="auth-left-logo-name">Alfa Green</div>
-          <span class="auth-kicker">EV Showroom ERP</span>
-        </div>
-      </div>
-      <span class="auth-eyebrow">● COMPLETE SYSTEM</span>
-      <h1>Digitize your <em>stock, inquiries &amp; sales</em> in one place.</h1>
-      <p>Replace paper registers with a simple, fast system built for how your showroom already works.</p>
-    </div>
-    <div class="auth-feature-list">
-      <div class="auth-feature-item"><span>①</span><div><strong>Vehicle stock</strong><p>Every chassis tracked from arrival to sale.</p></div></div>
-      <div class="auth-feature-item"><span>②</span><div><strong>Inquiries &amp; sales</strong><p>Classify leads and convert them into invoices.</p></div></div>
-      <div class="auth-feature-item"><span>③</span><div><strong>RC tracking</strong><p>Never lose track of a pending registration.</p></div></div>
-    </div>
-  </div>
-
-  <div class="auth-right">
-    <div class="auth-card">
-      <div class="auth-card-logo">
-        <div class="brand-icon">AG</div>
-        <div class="auth-card-logo-name">Alfa Green</div>
-      </div>
-      <h2>Welcome back</h2>
-      <p class="auth-sub">Sign in to open your ERP dashboard.</p>
-
-      <div class="auth-error" id="authError"></div>
-      <div class="auth-success" id="authSuccess"></div>
-
-      <form id="authForm">
-        <div class="field">
-          <label>Email</label>
-          <input type="email" id="authEmail" placeholder="admin@alfagreen.com" required autocomplete="username">
-        </div>
-        <div class="field">
-          <label>Password</label>
-          <input type="password" id="authPassword" placeholder="••••••••" required minlength="6" autocomplete="current-password">
-        </div>
-        <a href="#" class="auth-forgot" id="forgotPwLink" style="display:block;text-align:right;font-size:.8rem;color:var(--forest-500);font-weight:600;margin:-6px 0 14px;">Forgot password?</a>
-        <button type="submit" class="btn btn-green btn-full" id="authSubmit">Sign in</button>
-      </form>
-
-      <p class="auth-note">Ask your administrator for an individual showroom account.</p>
-      <a class="btn btn-outline btn-full" href="/dealers.html">Independent dealer sign in</a>
-    </div>
-  </div>
-</div>
-
-<!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
+<div class="ag-login" id="authScreen">
+ <div class="ag-scene"><div class="ag-logo">Alfa Green</div><h1>Electric mobility.<br><span>Across Nepal.</span></h1></div>
+ <div class="ag-sign"><div><span class="overline">Showroom sign in</span><h2>Welcome back</h2><p>Use your work email to access the showroom.</p>
+ <div class="auth-error" role="alert" id="authError"></div><div class="auth-success" role="status" id="authSuccess"></div>
+ <form id="authForm">
+ <label>Work email<input type="email" id="authEmail" name="email" placeholder="you@company.com" required autocomplete="username"></label>
+ <div><label for="authPassword">Password</label><span class="password"><input type="password" id="authPassword" name="password" placeholder="Enter your password" required minlength="6" autocomplete="current-password"><button class="reveal" type="button" aria-label="Show password">Show</button></span></div>
+ <a id="forgotPwLink" href="#">Forgot password?</a><button id="authSubmit" type="submit">Sign in</button>
+ </form><div class="alternate"><span>Independent dealer?</span><a href="/dealers.html">Dealer sign in →</a></div></div></div></div><!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
 <div class="shell is-hidden" id="shell">
 
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -167,13 +123,13 @@
         <p id="topbarSub">Overview of stock, sales &amp; inquiries</p>
       </div>
       <div class="topbar-right">
-        <select id="branchSwitcher" style="display:none;padding:8px 10px;border-radius:99px;border:1.5px solid var(--border-md);background:var(--bg-2);color:var(--text);font-size:.8rem;"></select>
+        <select id="branchSwitcher" aria-label="Active branch" style="display:none;padding:8px 10px;border-radius:99px;border:1.5px solid var(--border-md);background:var(--bg-2);color:var(--text);font-size:.8rem;"></select>
         <div class="global-search-wrap" style="position:relative;">
-          <input type="text" id="globalSearchInput" placeholder="Search customers, stock, invoices…" style="min-width:220px;">
+          <input type="text" id="globalSearchInput" aria-label="Search showroom records" placeholder="Search customers, stock, invoices…" style="min-width:220px;">
           <div class="dropdown-panel" id="globalSearchDropdown"></div>
         </div>
         <div class="notif-wrap" style="position:relative;">
-          <button class="mobile-bar-menu mobile-bar-menu-secondary" id="notifBell" style="position:relative;">
+          <button class="mobile-bar-menu mobile-bar-menu-secondary" id="notifBell" aria-label="Notifications" style="position:relative;">
             <span data-lucide="bell"></span>
             <span class="notif-badge" id="notifBadge" style="display:none;">0</span>
           </button>
@@ -187,9 +143,12 @@
       <!-- ── DASHBOARD ── -->
       <section class="panel active" id="panel-dashboard">
         <div class="home-hero">
-          <span class="hero-eyebrow">● Live overview</span>
-          <h2>Good to see you back.</h2>
-          <p>Here's how today's stock, sales and inquiries are trending.</p>
+          <span class="hero-eyebrow">SHOWROOM OVERVIEW</span>
+          <h2>Today at Alfa Green</h2>
+          <div class="shortcuts"><button class="btn" data-open-panel="vehicles" data-permission="stock">View stock</button>
+          <button class="btn" data-open-panel="sales" data-permission="sales">Sales</button>
+          <button class="btn" data-open-panel="payments" data-permission="sales">Payments</button>
+          <a class="btn" href="/staff.html">Staff desk</a></div>
         </div>
         <div class="stats-grid">
           <div class="stat-card teal" data-icon="TDY"><div class="stat-val" id="kpiTodaySales">Rs. 0.00</div><div class="stat-lbl">Today's Sales</div></div>
@@ -874,10 +833,10 @@
 
   <nav class="mobile-dock">
     <button class="mobile-nav-item active" data-panel="dashboard"><span data-lucide="layout-dashboard"></span><span>Home</span></button>
-    <button class="mobile-nav-item" data-panel="vehicles"><span data-lucide="car"></span><span>Stock</span></button>
-    <button class="mobile-nav-item" data-panel="inquiries"><span data-lucide="users"></span><span>Leads</span></button>
-    <button class="mobile-nav-item" data-panel="sales"><span data-lucide="receipt"></span><span>Sales</span></button>
-    <button class="mobile-nav-item" data-panel="rc"><span data-lucide="file-check-2"></span><span>RC</span></button>
+    <button class="mobile-nav-item" data-permission="stock" data-panel="vehicles"><span data-lucide="car"></span><span>Stock</span></button>
+    <button class="mobile-nav-item" data-permission="customers" data-panel="inquiries"><span data-lucide="users"></span><span>Leads</span></button>
+    <button class="mobile-nav-item" data-permission="sales" data-panel="sales"><span data-lucide="receipt"></span><span>Sales</span></button>
+    <button class="mobile-nav-item" data-permission="rc" data-panel="rc"><span data-lucide="file-check-2"></span><span>RC</span></button>
   </nav>
 </div>
 

@@ -20,13 +20,12 @@ function bySelectedBranch(rows) {
 }
 
 function isToday(dateStr) {
-  return dateStr === nepalDay();
+  return String(dateStr || "").slice(0,10) === nepalDay();
 }
 function isThisMonth(dateStr) {
   if (!dateStr) return false;
-  const d = new Date(dateStr);
-  const now = new Date();
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  return String(dateStr).slice(0,7) === nepalDay().slice(0,7);
+
 }
 
 export function renderDashboard() {
@@ -160,8 +159,8 @@ function renderActivityFeed(sales, inquiries) {
 function last30Days() {
   const days = [];
   for (let i = 29; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
+    const d = new Date(nepalDay());
+    d.setUTCDate(d.getUTCDate() - i);
     days.push(d.toISOString().slice(0, 10));
   }
   return days;
@@ -171,21 +170,21 @@ function renderSalesChart(sales) {
   const canvas = document.getElementById("salesChart");
   if (!canvas || !window.Chart) return;
   const days = last30Days();
-  const totals = days.map((d) => sales.filter((s) => s.sale_date === d).reduce((sum, s) => sum + Number(s.sale_price || 0), 0));
+  const totals = days.map((d) => sales.filter((s) => String(s.sale_date).slice(0,10) === d).reduce((sum, s) => sum + Number(s.sale_price || 0), 0));
 
   if (salesChart) salesChart.destroy();
   salesChart = new Chart(canvas, {
     type: "line",
     data: {
-      labels: days.map((d) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
+      labels: days.map((d) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })),
       datasets: [{
         label: "Revenue",
         data: totals,
-        borderColor: "#44784f",
+        borderColor: "#09705a",
         backgroundColor: "rgba(68,120,79,0.12)",
         tension: 0.35,
         fill: true,
-        pointRadius: 0,
+        pointRadius: totals.map(n => n ? 3 : 0),
         borderWidth: 2,
       }],
     },
@@ -204,17 +203,17 @@ function renderSalesChart(sales) {
 function renderStockChart(vehicles) {
   const canvas = document.getElementById("stockChart");
   if (!canvas || !window.Chart) return;
-  const statuses = ["available", "reserved", "sold", "returned"];
+  const statuses = ["available", "reserved", "sold", "returned", "in_transit", "dealer_stock"];
   const counts = statuses.map((s) => vehicles.filter((v) => v.status === s).length);
 
   if (stockChart) stockChart.destroy();
   stockChart = new Chart(canvas, {
     type: "doughnut",
     data: {
-      labels: statuses.map((s) => s[0].toUpperCase() + s.slice(1)),
+      labels: statuses.map((s) => s[0].toUpperCase() + s.slice(1).replace("_"," ")),
       datasets: [{
         data: counts,
-        backgroundColor: ["#44784f", "#c97b08", "#2563b8", "#c03a2b"],
+        backgroundColor: ["#08735a", "#eaa53b", "#3881b0", "#c05243", "#8268ae", "#63b59a"],
         borderWidth: 0,
       }],
     },

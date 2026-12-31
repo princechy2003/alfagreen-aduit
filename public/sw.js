@@ -1,4 +1,4 @@
-const CACHE = "ag-erp-operations-3";
+const CACHE = "ag-showroom-ui-5";
 const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/css/style.css"];
 
 self.addEventListener("install", (event) => {

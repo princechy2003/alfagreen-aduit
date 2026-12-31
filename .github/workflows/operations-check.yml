@@ -1,7 +1,7 @@
 name: Operations checks
 on:
   push:
-    branches: [feature/staff-attendance]
+    branches: [feature/staff-attendance, feature/showroom-ui]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -41,6 +41,13 @@ jobs:
       - run: npm install --prefix scripts --no-save playwright@1.56.1
       - run: google-chrome --version
       - run: node scripts/operations-ci.cjs
+      - name: Retain synthetic interface previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: showroom-preview
+          path: ui-checks/*.png
+          retention-days: 3
       - name: Restore fixture dump in an isolated MariaDB container
         env:
           DB_CONTAINER: ${{ job.services.mariadb.id }}
