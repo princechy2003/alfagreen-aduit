@@ -2,11 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api } from "../api.js";
 import { clearToken, getToken, setToken } from "./token.js";
 
+/** @typedef {{id:string,email?:string,full_name?:string}} User */
+/** @typedef {{id:string,full_name?:string,employee_id?:string|null,role_id?:string,role?:{name:string},status:string,branch_id?:string|null,branch_restricted?:boolean,permissions?:string[]}} Profile */
+/** @type {import('react').Context<{user:User|null,profile:Profile|null,loading:boolean,roleName:string|null,isOwner:boolean,hasPermission:(key:string)=>boolean,login:(email:string,password:string)=>Promise<any>,logout:()=>Promise<void>}|null>} */
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [user, setUser] = useState(/** @type {User|null} */ (null));
+  const [profile, setProfile] = useState(/** @type {Profile|null} */ (null));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -45,7 +48,7 @@ export function AuthProvider({ children }) {
     if (!result.profile) {
       throw new Error("Your login is not linked to a team role yet. Ask the Owner to add you under Team Access.");
     }
-    if (result.profile.status === "suspended") {
+    if (result.profile.status !== "active") {
       throw new Error("Your account has been suspended. Contact your Owner or Admin.");
     }
     setToken(result.token);

@@ -35,15 +35,13 @@ export default function LoginPage() {
         <div className="brand-mark">AG</div>
         <p className="eyebrow">EV SHOWROOM ERP</p>
         <h1>
-          Digitize your <em>stock, inquiries &amp; sales</em> in one place.
+          Manage your <em>people and showroom</em> in one place.
         </h1>
         <p className="hero-copy">
-          Replace paper registers with a simple, fast system built for how your showroom already works.
+          Staff attendance, stock custody, dealer sales and collection accountability.
         </p>
         <div className="hero-points">
-          <div><strong>01</strong><span>Vehicle stock tracked from arrival to sale.</span></div>
-          <div><strong>02</strong><span>Inquiries and sales in one flow.</span></div>
-          <div><strong>03</strong><span>RC, service, finance and reports in one system.</span></div>
+
         </div>
       </section>
 
@@ -85,7 +83,7 @@ export default function LoginPage() {
           </form>
 
           <p className="auth-footnote">
-            Use your Alfa Green ERP account. Contact the Owner if you need access.
+            Use your existing Alfa Green ERP account.
           </p>
         </div>
       </section>

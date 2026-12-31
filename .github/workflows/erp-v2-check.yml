@@ -1,0 +1,38 @@
+name: ERP V2 preview checks
+on:
+  push:
+    branches: [erp-v2-react]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix client --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck --prefix client
+      - run: npm run build:v2 --prefix client
+      - run: node --check server/index.js
+      - run: node --test server/workforce.test.js server/k40.test.js server/k40-attendance.test.js server/employee-access.test.js server/finance.test.js server/dealer-controls.test.js server/dispatch.test.js server/imports.test.js server/v2-people.test.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install playwright==1.62.0
+      - run: python scripts/v2-browser-check.py
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@v4
+        with:
+          name: erp-v2-preview
+          path: |
+            client/dist
+            v2-desktop-check.png
+            v2-mobile-check.png

@@ -9,6 +9,7 @@ export class ApiError extends Error {
   }
 }
 
+/** @param {string} path @param {{method?:string,body?:any,headers?:Record<string,string>,signal?:AbortSignal}} [options] */
 export async function api(path, options = {}) {
   const { method = "GET", body, headers = {}, signal } = options;
   const token = getToken();

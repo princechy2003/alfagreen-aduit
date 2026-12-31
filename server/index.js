@@ -98,6 +98,7 @@ app.post('/api/auth/login', async (req, res) => {
     await run('UPDATE users SET last_login = NOW() WHERE id = ?', [u.id]);
     const token = signToken(u.id);
     const access = await loadUserAccess(u);
+    if (access.suspended) return res.status(403).json({ error: 'Account inactive or missing role/branch configuration. Contact the owner.' });
     const profile = toPublicProfile(access);
     const user = { id: u.id, email: u.email, full_name: u.full_name };
     res.json({
@@ -191,6 +192,8 @@ require('./dealer-routes')(app);
 require('./finance').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./workforce').mount(app,authenticate,requireActiveAccess,query);
 require('./employee-access').mount(app,authenticate,requireActiveAccess,require('./db').pool);
+require('./v2-people').mount(app,authenticate,requireActiveAccess,require('./db').pool);
+require('./v2-operations').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 const imports = require('./imports');
 app.post('/api/imports', authenticate, requireRole('Owner'), async (req, res) => {
   try {
@@ -518,6 +521,12 @@ app.post('/api/push/send-alerts', authenticate, requirePermission('settings'), a
   }
 });
 
+// Versioned React workspace. Do not replace the working legacy root.
+app.get(['/v2','/v2/*'], (req,res) => {
+  const idx=path.join(publicDir,'v2','index.html');
+  if (req.path.includes('.') || !fs.existsSync(idx)) return res.status(404).send('V2 asset or build unavailable');
+  res.set('Cache-Control','no-store').sendFile(idx);
+});
 // SPA fallback
 app.get('*', (req, res) => {
   const idx = path.join(publicDir, 'index.html');
