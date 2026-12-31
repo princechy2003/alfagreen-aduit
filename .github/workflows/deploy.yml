@@ -28,7 +28,7 @@ jobs:
         run: node --check server/index.js
 
       - name: Check operational workflows
-        run: node --test server/workforce.test.js server/k40.test.js server/k40-attendance.test.js server/finance.test.js server/dealer-controls.test.js
+        run: node --test server/workforce.test.js server/k40.test.js server/k40-attendance.test.js server/employee-access.test.js server/finance.test.js server/dealer-controls.test.js
 
       - name: Install deploy dependencies
         run: npm ci --prefix scripts
@@ -53,4 +53,5 @@ jobs:
             sleep 8
           done
           exit 1
+
 
