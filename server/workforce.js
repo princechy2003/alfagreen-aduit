@@ -1,6 +1,7 @@
 const {randomUUID}=require('node:crypto');
 const {createPublicKey,verify,createHash}=require('node:crypto');
-const schema=[
+const attendance=require('./k40-attendance');
+const schema=[...attendance.schema,
   'CREATE TABLE IF NOT EXISTS k40_event (branch VARCHAR(128),serial VARCHAR(64),pin VARCHAR(12),local_at CHAR(19),flag INT,received VARCHAR(24),PRIMARY KEY(branch,serial,local_at,pin,flag))',
   'CREATE TABLE IF NOT EXISTS k40_sync (branch VARCHAR(128),serial VARCHAR(64),seen VARCHAR(24),PRIMARY KEY(branch,serial))',
   'CREATE TABLE IF NOT EXISTS staff_camera (slot INT PRIMARY KEY, key64 VARCHAR(200), label VARCHAR(80), actor VARCHAR(128), changed VARCHAR(24))',
@@ -23,6 +24,7 @@ function note(s){
   return s.trim();
 }
 async function handle(q,a,b,env=process.env,now=new Date()){
+  if(['att_report','att_map','att_rules'].includes(b.action))return attendance.handle(q,a,b,env,now);
   const me=a.userId, branch=a.profile?.branch_id, owner=a.isOwner;
   const admin=a.roleName==='Admin', controls=owner||admin;
   const enabled=env.STAFF_CAMERA==='1';
@@ -216,3 +218,4 @@ function mount(app,authenticate,active,query){
   });
 }
 module.exports={receive,mount,handle,schema};
+
