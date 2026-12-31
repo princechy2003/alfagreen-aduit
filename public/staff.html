@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Staff desk · Alfa Green</title>
 <link rel="stylesheet" href="/css/showroom.css"><link rel="icon" href="/mark.svg"></head><body class="desk people"><header id="workspace"></header><div class="wrap"><p id="message" role="status"></p>
-<div class="period"><label>Reporting month<input type="month" id="period"></label><div id="alerts" role="status"></div></div>
+<p><a href="/k40-attendance.html">Fingerprint attendance · mappings and reports →</a></p><div class="period"><label>Reporting month<input type="month" id="period"></label><div id="alerts" role="status"></div></div>
  <div id="workArea"><div id="worklist">
  <div class="toolbar"><h2>Tasks and reports</h2><label>Show<select id="stateFilter"><option value="">All work</option><option value="open">Open</option><option value="submitted">Awaiting review</option><option value="approved">Approved</option><option value="returned">Returned</option></select></label></div>
  <div id="work"></div></div><aside><section id="assign" hidden><h2>Assign task</h2><form data-action="assign"><label>Assign to<select name="person" required></select></label><label>Due date<input name="due" type="date" required></label><label class="wide">Task details<textarea name="text" rows="2" required maxlength="2000" placeholder="What needs to be done?"></textarea></label><button>Assign</button></form></section>
@@ -196,3 +196,4 @@ document.addEventListener('click',e=>{if(!e.target.matches('[data-photo],[data-p
 });});
 run(refresh);
 </script></html>
+
