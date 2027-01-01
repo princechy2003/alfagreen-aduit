@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { clearToken, getToken, setToken } from "./token.js";
 
 /** @typedef {{id:string,email?:string,full_name?:string}} User */
-/** @typedef {{id:string,full_name?:string,employee_id?:string|null,role_id?:string,role?:{name:string},status:string,branch_id?:string|null,branch_restricted?:boolean,permissions?:string[]}} Profile */
+/** @typedef {{id:string,full_name?:string,employee_id?:string|null,role_id?:string,role?:{name:string},roles?:{id:string,name:string}[],status:string,branch_id?:string|null,branch_restricted?:boolean,permissions?:string[]}} Profile */
 /** @type {import('react').Context<{user:User|null,profile:Profile|null,loading:boolean,roleName:string|null,isOwner:boolean,hasPermission:(key:string)=>boolean,login:(email:string,password:string)=>Promise<any>,logout:()=>Promise<void>}|null>} */
 const AuthContext = createContext(null);
 

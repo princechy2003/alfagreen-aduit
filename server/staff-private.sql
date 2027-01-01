@@ -30,3 +30,8 @@ CREATE TABLE IF NOT EXISTS staff_login_migration_backup (
  prior_password_hash VARCHAR(255) NOT NULL, prior_code_hash CHAR(64) NOT NULL,
  prior_expires_at BIGINT NOT NULL, migrated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Supplemental operational roles; user_profiles.role_id remains the primary role.
+CREATE TABLE IF NOT EXISTS erp_profile_roles (
+ profile_id VARCHAR(128) NOT NULL, role_id VARCHAR(128) NOT NULL,
+ PRIMARY KEY(profile_id,role_id), KEY ix_profile_roles_role(role_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

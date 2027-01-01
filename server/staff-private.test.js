@@ -30,6 +30,7 @@ function fixture(){
  CREATE TABLE role_permissions(role_id,allow);
  CREATE TABLE staff_activation(user_id PRIMARY KEY,employee_id UNIQUE,code_hash,expires_at);
  CREATE TABLE erp_v2_sessions(id PRIMARY KEY,user_id,expires_at);
+ CREATE TABLE erp_profile_roles(profile_id,role_id,PRIMARY KEY(profile_id,role_id));
  CREATE TABLE staff_login_migration_backup(user_id PRIMARY KEY,employee_id,prior_password_hash,prior_code_hash,prior_expires_at);
  `);
  const q=async(sql,args)=>{const stmt=db.prepare(sql.replaceAll(' FOR UPDATE',''));return sql.trimStart().startsWith('SELECT')?stmt.all(...(args||[])):{affectedRows:stmt.run(...(args||[])).changes};};
@@ -152,4 +153,36 @@ test('Gmail aliases remain internal and canonical collisions with current accoun
  const rows=(await plan(q,owner)).rows;
  assert.equal(rows.find(r=>r.id==='e5').state,'duplicate_review');
  await assert.rejects(provision(q,owner,'e5',async x=>'hash-'+x,now.getTime()),/requires review/);
+});
+
+test('unified account roles: approved combinations, least privilege, revocation and stale writes',async()=>{
+ const {db,q,owner,admin,staff}=fixture(),{list,change}=require('./employee-roles');
+ db.exec("INSERT INTO roles VALUES ('sales_exec','Sales Executive','Sales'),('accountant','Accountant','Finance'),('branch_mgr','Branch Manager','Branch'),('admin','Admin','Admin'),('owner','Owner','Owner')");
+ const hash=async x=>'hash-'+x;
+ await provision(q,admin,'e5',hash,now.getTime());
+ const account=(await list(q,admin,'e5')).accounts[0];assert.deepEqual(account.roleIds,['staff_self']);assert.equal(account.canEdit,true);
+ assert.ok(!(await list(q,admin)).roles.some(r=>r.id==='admin'));
+ await assert.rejects(list(q,staff),/denied/);
+ const assign=(a,roles,expected,employee='e5')=>change(q,a,{employee,roles,expected});
+ await assert.rejects(assign(admin,['admin'],['staff_self']),/owner authority/);
+ await assert.rejects(assign(owner,['owner'],['staff_self']),/unavailable/);
+ await assert.rejects(assign(admin,['staff_self','sales_exec'],['staff_self']),/assigned alone/);
+ await assert.rejects(assign(admin,['sales_exec'],['accountant']),/changed since/);
+ const uid=db.prepare("SELECT auth_user_id FROM user_profiles WHERE employee_id='e5'").get().auth_user_id;
+ db.prepare('INSERT INTO erp_v2_sessions VALUES (?,?,?)').run('session',uid,999);
+ const changed=await assign(admin,['sales_exec','accountant'],['staff_self']);
+ assert.equal(changed.primary,'accountant');
+ assert.deepEqual((await list(q,admin,'e5')).accounts[0].roleIds,['accountant','sales_exec']);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM erp_v2_sessions').get().n,0);
+ assert.equal((await plan(q,admin)).rows.find(r=>r.id==='e5').state,'active_operational');
+ const reset=await provision(q,admin,'e5',hash,now.getTime(),true);
+ assert.match(reset.password,/^[a-z]{24}$/);
+ await assert.rejects(assign({...owner,userId:uid},['staff_self'],['accountant','sales_exec']),/own access/);
+ await assign(admin,['staff_self'],['accountant','sales_exec']);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM erp_profile_roles').get().n,0);
+ assert.deepEqual((await list(q,admin,'e5')).accounts[0].roleIds,['staff_self']);
+ await assign(owner,['admin'],['staff_self']);
+ assert.equal((await list(q,admin,'e5')).accounts.length,0);
+ await assert.rejects(assign(admin,['staff_self'],['admin']),/Owner/);
+ await assert.rejects(provision(q,admin,'e5',hash,now.getTime(),true),/requires review/);
 });
