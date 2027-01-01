@@ -94,6 +94,8 @@ test('owner and admin provisioning skips existing and unresolved identities, loc
  assert.equal(await temporaryLogin(q,created.alias,created.activationCode,now.getTime()),true);
  assert.equal(await temporaryLogin(q,created.alias,'x'.repeat(24),now.getTime()),false);
  assert.equal(await temporaryLogin(q,created.alias,created.activationCode,now.getTime()+48*3600000),false);
+ await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'seven77'},async x=>'hash-'+x,now.getTime()),/minimum 8/);
+ await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'12345678'},async x=>'hash-'+x,now.getTime()),/less predictable/);
  await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:created.activationCode},async x=>'hash-'+x,now.getTime()),/other than/);
  await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'unlinkedperson'},async x=>'hash-'+x,now.getTime()),/other than/);
  await assert.rejects(activate(q,{email:created.alias,code:'0'.repeat(48),password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
@@ -102,13 +104,13 @@ test('owner and admin provisioning skips existing and unresolved identities, loc
  assert.equal(await temporaryLogin(q,created.alias,created.activationCode,now.getTime()),false);
  assert.equal(await temporaryLogin(q,created.alias,reissued.activationCode,now.getTime()),true);
  await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
- await activate(q,{email:created.alias,code:reissued.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime());
+ await activate(q,{email:created.alias,code:reissued.activationCode,password:'T3st-A9!'},async x=>'hash-'+x,now.getTime());
  assert.equal(db.prepare('SELECT is_active FROM users WHERE email=?').get(created.alias).is_active,1);
  assert.equal(db.prepare('SELECT role_id FROM user_profiles WHERE employee_id=?').get('e5').role_id,'staff_self');
  assert.equal(db.prepare('SELECT password_hash FROM users WHERE id=?').get('u1').password_hash,'original');
  assert.equal(await temporaryLogin(q,created.alias,reissued.activationCode,now.getTime()),false);
  await assert.rejects(provision(q,admin,'e5',async x=>'hash-'+x,now.getTime()),/requires review/);
- await assert.rejects(activate(q,{email:created.alias,code:reissued.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
+ await assert.rejects(activate(q,{email:created.alias,code:reissued.activationCode,password:'T3st-A9!'},async x=>'hash-'+x,now.getTime()),/unavailable/);
 });
 test('admin cannot reissue a privileged or misconfigured link; inactive employment or role grants block activation',async()=>{
  const {db,q,admin,owner,manager}=fixture(),hash=async x=>'hash-'+x;
