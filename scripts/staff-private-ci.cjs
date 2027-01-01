@@ -1,6 +1,6 @@
 // Isolated real MariaDB/Express smoke test. Never execute against production.
 const assert=require('node:assert/strict');
-const {randomUUID,randomBytes}=require('node:crypto');
+const {randomUUID,randomBytes,createHash}=require('node:crypto');
 const {ensureSchema}=require('../server/init-schema');
 const {pool,query}=require('../server/db');
 const {hashPassword,signToken}=require('../server/auth');
@@ -18,6 +18,12 @@ async function check(){
  await query("INSERT INTO employees(id,employee_code,full_name,branch_id,status) VALUES (?,?,?,'branch_itahari','active')",[other,'FIXTURE-2','Fixture Other Staff']);
  await query('INSERT INTO users(id,email,password_hash,full_name) VALUES (?,?,?,?)',[adminId,adminEmail,await hashPassword(adminPassword),'Fixture Admin']);
  await query("INSERT INTO user_profiles(id,auth_user_id,email,full_name,role_id,branch_id,status) VALUES (?,?,?,?,?,'branch_itahari','active')",['fixture-admin-profile',adminId,adminEmail,'Fixture Admin','admin']);
+ const legacyEmail='legacy.fixture@gmail.com',legacyId='legacy-fixture-user',legacyEmployee='legacy-fixture-employee',legacyPassword=randomBytes(24).toString('hex');
+ await query("INSERT IGNORE INTO roles (id,name,description) VALUES ('staff_self','Staff Self Service','Own staff records')");
+ await query("INSERT INTO employees(id,employee_code,full_name,branch_id,status) VALUES (?,?,?,'branch_itahari','active')",[legacyEmployee,'LEGACY-FIXTURE','Legacy Fixture']);
+ await query("INSERT INTO users(id,email,password_hash,full_name,is_active) VALUES (?,?,?,?,0)",[legacyId,legacyEmail,await hashPassword(randomUUID()),'Legacy Fixture']);
+ await query("INSERT INTO user_profiles(id,auth_user_id,email,full_name,role_id,employee_id,branch_id,status) VALUES (?,?,?,?,?,?,'branch_itahari','suspended')",['legacy-fixture-profile',legacyId,legacyEmail,'Legacy Fixture','staff_self',legacyEmployee]);
+ await query("INSERT INTO staff_activation(user_id,employee_id,code_hash,expires_at) VALUES (?,?,?,?)",[legacyId,legacyEmployee,createHash('sha256').update(legacyPassword).digest('hex'),Math.floor(Date.now()/1000)+3600]);
  process.env.K40_BRANCH='branch_itahari';process.env.K40_SERIAL='CI-K40-TEST';process.env.K40_TOKEN=randomBytes(32).toString('hex');process.env.STAFF_CAMERA='0';
  const app=require('../server/index'),server=app.listen(0,'127.0.0.1');
  await new Promise(resolve=>server.once('listening',resolve));
@@ -25,7 +31,7 @@ async function check(){
   const origin='http://127.0.0.1:'+server.address().port;
   async function call(path,body,token){const r=await fetch(origin+path,{method:body===undefined?'GET':'POST',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};}
   async function ok(path,body,token){const r=await call(path,body,token);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;}
-  const health=await ok('/api/health');assert.equal(health.ok,true);assert.equal(health.staffOnboarding,2);
+  const health=await ok('/api/health');assert.equal(health.ok,true);assert.equal(health.staffOnboarding,3);
   const login=await ok('/api/auth/login',{email:owner.email,password,client:'v2'});
   const admin=await ok('/api/auth/login',{email:adminEmail,password:adminPassword,client:'v2'});
   assert.equal(admin.profile.role.name,'Admin');
@@ -33,23 +39,28 @@ async function check(){
   assert.equal((await call('/api/v2/staff/'+employee,undefined,signToken(owner.id))).status,401);
   const roster=await ok('/api/v2/staff-provision',undefined,admin.token);
   assert.equal(roster.rows.find(r=>r.id===employee).state,'ready');
+  const migrated=await ok('/api/auth/login',{email:legacyEmail,password:legacyPassword,client:'v2'});
+  assert.equal(migrated.profile.employee_id,legacyEmployee);
+  assert.equal((await query('SELECT COUNT(*) n FROM staff_activation WHERE user_id=?',[legacyId]))[0].n,0);
+  assert.ok(!(await query('SELECT password_hash FROM users WHERE id=?',[legacyId]))[0].password_hash.startsWith('sha256+bcrypt:'));
+  assert.equal(Number((await query('SELECT COUNT(*) n FROM staff_login_migration_backup WHERE user_id=?',[legacyId]))[0].n),1);
   const issued=await ok('/api/v2/staff-provision',{employee},admin.token);
-  const newPassword=randomBytes(6).toString('base64url'); // 8-character test fixture only
-  assert.equal((await call('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'})).status,401);
-  const initial=await call('/api/auth/login',{email:issued.alias,password:issued.activationCode,client:'v2'});
-  assert.equal(initial.status,428);assert.equal(initial.data.setupRequired,true);assert.ok(!initial.data.token);
-  assert.equal((await call('/api/auth/login',{email:issued.alias,password:issued.activationCode})).status,401);
-  const replacement=await ok('/api/v2/staff-provision',{employee},admin.token);
-  assert.notEqual(issued.activationCode,replacement.activationCode);
-  assert.equal((await call('/api/auth/login',{email:issued.alias,password:issued.activationCode,client:'v2'})).status,401);
-  const next=await call('/api/auth/login',{email:replacement.alias,password:replacement.activationCode,client:'v2'});assert.equal(next.status,428);assert.ok(!next.data.token);
-  assert.equal((await call('/api/v2/staff-activate',{email:replacement.alias,code:replacement.activationCode,password:'seven77'})).status,400);
-  await ok('/api/v2/staff-activate',{email:replacement.alias,code:replacement.activationCode,password:newPassword});
+  const initial=await ok('/api/auth/login',{email:issued.alias,password:issued.password,client:'v2'});
+  assert.equal(initial.profile.employee_id,employee);assert.equal(initial.profile.status,'active');
+  assert.equal((await call('/api/auth/login',{email:issued.alias,password:issued.password})).status,403);
+  assert.equal((await call('/api/v2/staff-provision',{employee},admin.token)).status,409);
+  const replacement=await ok('/api/v2/staff-provision',{employee,reset:true},admin.token);
+  assert.notEqual(issued.password,replacement.password);
+  assert.equal((await call('/api/v2/staff/me',undefined,initial.token)).status,401);
+  assert.equal((await call('/api/auth/login',{email:issued.alias,password:issued.password,client:'v2'})).status,401);
+  const next=await ok('/api/auth/login',{email:replacement.alias,password:replacement.password,client:'v2'});
+  const newPassword=randomBytes(6).toString('base64url');
+  assert.equal((await call('/api/v2/staff-password',{currentPassword:replacement.password,newPassword:'seven77'},next.token)).status,400);
+  await ok('/api/v2/staff-password',{currentPassword:replacement.password,newPassword},next.token);
+  assert.equal((await call('/api/v2/staff/me',undefined,next.token)).status,401);
   const staff=await ok('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'});
   assert.equal(staff.profile.role_id,'staff_self');assert.equal(staff.profile.employee_id,employee);assert.deepEqual(staff.profile.permissions,[]);
   assert.equal((await call('/api/auth/login',{email:issued.alias,password:newPassword})).status,403);
-  assert.equal((await call('/api/v2/staff-activate',{email:issued.alias,code:replacement.activationCode,password:newPassword})).status,400);
-  assert.equal((await call('/api/v2/staff-provision',{employee},admin.token)).status,409);
   const now=new Date(Date.now()+345*60000).toISOString().slice(0,10),month=now.slice(0,7);
   const past=new Date(Date.now()+345*60000-2*86400000).toISOString().slice(0,10);
   const punches=[{pin:'100',local:past+'T08:00:00',flag:0},{pin:'100',local:past+'T08:00:08',flag:0},{pin:'100',local:past+'T17:30:00',flag:1},{pin:'101',local:past+'T09:00:00',flag:0},{pin:'101',local:past+'T17:30:00',flag:1}];
@@ -93,7 +104,7 @@ async function check(){
   await query("UPDATE employees SET status='active' WHERE id=?",[employee]);
   await ok('/api/auth/logout',{},staff.token);
   assert.equal((await call('/api/v2/staff/me',undefined,staff.token)).status,401);
-  console.log('Real MariaDB workflow verified: Admin employee creation and password issuance/reissuance, password-gated activation and login, K40 token and idempotent punches, duplicate handling and scoped reports, tasks/leave, salary isolation, concurrent payment cap, inactive staff denial and server-side logout.');
+  console.log('Real MariaDB workflow verified: Admin direct employee account creation and reset, migration preserving original assigned password, immediate login and optional eight-character password change, K40 token and idempotent punches, duplicate handling and scoped reports, tasks/leave, salary isolation, concurrent payment cap, inactive staff denial and server-side logout.');
  }finally{server.close();}
 }
 check().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>pool.end());
