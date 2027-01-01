@@ -186,3 +186,34 @@ test('unified account roles: approved combinations, least privilege, revocation 
  await assert.rejects(assign(admin,['staff_self'],['admin']),/Owner/);
  await assert.rejects(provision(q,admin,'e5',hash,now.getTime(),true),/requires review/);
 });
+
+test('repair partially enabled employee profiles, but never replace enabled credentials automatically',async()=>{
+ const {db,q,admin,owner}=fixture(),hash=async x=>'hash-'+x;
+ db.exec("INSERT INTO roles VALUES ('staff_self','Staff Self Service','Staff'),('owner','Owner','Owner'),('sales_exec','Sales Executive','Sales')");
+ const expiry=Math.floor(now.getTime()/1000)+3600,digest=createHash('sha256').update('a'.repeat(24)).digest('hex');
+ const pending=(e,id,email,isActive,role='staff_self')=>{
+  const person=db.prepare('SELECT full_name,branch_id FROM employees WHERE id=?').get(e);
+  db.prepare('INSERT INTO users VALUES (?,?,?,?,?)').run(id,email,'original-lock',person.full_name,isActive);
+  db.prepare('INSERT INTO user_profiles VALUES (?,?,?,?,?,?,?,?)').run(id+'-p',id,email,person.full_name,'active',role,e,person.branch_id);
+  db.prepare('INSERT INTO staff_activation VALUES (?,?,?,?)').run(id,e,digest,expiry);
+ };
+ pending('e5','partially','unlinked.person@gmail.com',0);
+ pending('e2','enabled','example.two@gmail.com',1);
+ pending('e3','head','head@gmail.com',0,'owner');
+ const before=(await plan(q,owner)).rows;
+ assert.equal(before.find(x=>x.id==='e5').state,'pending_activation');
+ assert.equal(before.find(x=>x.id==='e2').state,'recovery_required');
+ assert.equal(before.find(x=>x.id==='e3').state,'linked_review');
+ assert.deepEqual(await enablePrepared(q,hash,now.getTime()),{enabled:1,review:2});
+ assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='partially'").get().password_hash,MIGRATED_PREFIX+'hash-'+digest);
+ assert.equal(db.prepare("SELECT is_active FROM users WHERE id='partially'").get().is_active,1);
+ assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='enabled'").get().password_hash,'original-lock');
+ assert.equal(db.prepare("SELECT is_active FROM users WHERE id='head'").get().is_active,0);
+ assert.equal((await plan(q,admin)).rows.find(x=>x.id==='e5').state,'active_staff');
+ await assert.rejects(provision(q,admin,'e2',hash,now.getTime()),/requires review/);
+ const repaired=await provision(q,admin,'e2',hash,now.getTime(),true);
+ assert.match(repaired.password,/^[a-z]{24}$/);
+ assert.equal((await plan(q,admin)).rows.find(x=>x.id==='e2').state,'active_staff');
+ await assert.rejects(provision(q,owner,'e3',hash,now.getTime(),true),/requires review/);
+ assert.deepEqual(await enablePrepared(q,hash,now.getTime()),{enabled:0,review:1});
+});

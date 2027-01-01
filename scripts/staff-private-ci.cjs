@@ -22,7 +22,7 @@ async function check(){
  await query("INSERT IGNORE INTO roles (id,name,description) VALUES ('staff_self','Staff Self Service','Own staff records')");
  await query("INSERT INTO employees(id,employee_code,full_name,branch_id,status) VALUES (?,?,?,'branch_itahari','active')",[legacyEmployee,'LEGACY-FIXTURE','Legacy Fixture']);
  await query("INSERT INTO users(id,email,password_hash,full_name,is_active) VALUES (?,?,?,?,0)",[legacyId,legacyEmail,await hashPassword(randomUUID()),'Legacy Fixture']);
- await query("INSERT INTO user_profiles(id,auth_user_id,email,full_name,role_id,employee_id,branch_id,status) VALUES (?,?,?,?,?,?,'branch_itahari','suspended')",['legacy-fixture-profile',legacyId,legacyEmail,'Legacy Fixture','staff_self',legacyEmployee]);
+ await query("INSERT INTO user_profiles(id,auth_user_id,email,full_name,role_id,employee_id,branch_id,status) VALUES (?,?,?,?,?,?,'branch_itahari','active')",['legacy-fixture-profile',legacyId,legacyEmail,'Legacy Fixture','staff_self',legacyEmployee]);
  await query("INSERT INTO staff_activation(user_id,employee_id,code_hash,expires_at) VALUES (?,?,?,?)",[legacyId,legacyEmployee,createHash('sha256').update(legacyPassword).digest('hex'),Math.floor(Date.now()/1000)+3600]);
  process.env.K40_BRANCH='branch_itahari';process.env.K40_SERIAL='CI-K40-TEST';process.env.K40_TOKEN=randomBytes(32).toString('hex');process.env.STAFF_CAMERA='0';
  const app=require('../server/index'),server=app.listen(0,'127.0.0.1');
@@ -31,7 +31,7 @@ async function check(){
   const origin='http://127.0.0.1:'+server.address().port;
   async function call(path,body,token){const r=await fetch(origin+path,{method:body===undefined?'GET':'POST',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};}
   async function ok(path,body,token){const r=await call(path,body,token);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;}
-  const health=await ok('/api/health');assert.equal(health.ok,true);assert.equal(health.staffOnboarding,3);assert.equal(health.employeeRoles,1);
+  const health=await ok('/api/health');assert.equal(health.ok,true);assert.equal(health.staffOnboarding,4);assert.equal(health.employeeRoles,1);
   const login=await ok('/api/auth/login',{email:owner.email,password,client:'v2'});
   const admin=await ok('/api/auth/login',{email:adminEmail,password:adminPassword,client:'v2'});
   assert.equal(admin.profile.role.name,'Admin');
@@ -39,6 +39,7 @@ async function check(){
   assert.equal((await call('/api/v2/staff/'+employee,undefined,signToken(owner.id))).status,401);
   const roster=await ok('/api/v2/staff-provision',undefined,admin.token);
   assert.equal(roster.rows.find(r=>r.id===employee).state,'ready');
+  assert.equal(roster.rows.find(r=>r.id===legacyEmployee).state,'active_staff');
   const migrated=await ok('/api/auth/login',{email:legacyEmail,password:legacyPassword,client:'v2'});
   assert.equal(migrated.profile.employee_id,legacyEmployee);
   assert.equal((await query('SELECT COUNT(*) n FROM staff_activation WHERE user_id=?',[legacyId]))[0].n,0);

@@ -20,9 +20,10 @@ async function list(q,a,employee){
  const choices=roles.filter(r=>operational.includes(r.id)&&!privileged(r)||r.id==='staff_self'&&r.name==='Staff Self Service'||a.isOwner&&r.id==='admin'&&r.name==='Admin');
  const profiles=await q("SELECT p.id,p.auth_user_id,p.employee_id,p.full_name,p.email,p.role_id,p.branch_id,p.status,u.is_active,e.status AS employment,e.branch_id AS employee_branch,b.status AS branch_status,r.name AS role_name FROM user_profiles p JOIN users u ON u.id=p.auth_user_id JOIN employees e ON e.id=p.employee_id AND e.deleted_at IS NULL JOIN branches b ON b.id=e.branch_id LEFT JOIN roles r ON r.id=p.role_id"+(employee?' WHERE e.id=?':'')+' ORDER BY p.full_name',employee?[employee]:[]);
  const extra=await q('SELECT profile_id,role_id FROM erp_profile_roles',[]);
+ const pending=await q('SELECT user_id FROM staff_activation',[]);
  return {roles:choices,accounts:profiles.filter(p=>a.isOwner||!privileged({id:p.role_id,name:p.role_name})).map(p=>{
   const roleIds=[p.role_id,...extra.filter(r=>r.profile_id===p.id).map(r=>r.role_id)].filter(Boolean);
-  const canEdit=profiles.filter(x=>x.employee_id===p.employee_id).length===1&&p.auth_user_id!==a.userId&&p.role_id!=='owner'&&p.role_name!=='Owner'&&p.status==='active'&&!!Number(p.is_active)&&p.employment==='active'&&p.branch_status==='active'&&p.branch_id===p.employee_branch&&roleIds.every(id=>choices.some(r=>r.id===id));
+  const canEdit=!pending.some(x=>x.user_id===p.auth_user_id)&&profiles.filter(x=>x.employee_id===p.employee_id).length===1&&p.auth_user_id!==a.userId&&p.role_id!=='owner'&&p.role_name!=='Owner'&&p.status==='active'&&!!Number(p.is_active)&&p.employment==='active'&&p.branch_status==='active'&&p.branch_id===p.employee_branch&&roleIds.every(id=>choices.some(r=>r.id===id));
   return {employee:p.employee_id,roleIds,roles:roleIds.map(id=>roles.find(r=>r.id===id)?.name||'Review required'),canEdit,status:p.status};
  })};
 }
@@ -37,6 +38,8 @@ async function change(q,a,b){
  fail(p.role_id!=='owner'&&p.role_name!=='Owner','Owner access cannot be edited here',403);
  fail(a.isOwner||!privileged({id:p.role_id,name:p.role_name}),'Only the Owner may change Admin access',403);
  fail(p.status==='active'&&Number(p.is_active)===1&&p.branch_id===e.branch_id,'Only a correctly configured active login can be changed',409);
+ const [pending]=await q('SELECT user_id FROM staff_activation WHERE user_id=? FOR UPDATE',[p.auth_user_id]);
+ fail(!pending,'Resolve the prepared login before editing roles',409);
  const extra=await q('SELECT role_id FROM erp_profile_roles WHERE profile_id=? FOR UPDATE',[p.id]);
  const current=[p.role_id,...extra.map(r=>r.role_id)];
  fail(JSON.stringify([...current].sort())===JSON.stringify([...b.expected].sort()),'Roles changed since opening this form. Refresh and retry.',409);
