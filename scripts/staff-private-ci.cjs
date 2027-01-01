@@ -123,6 +123,16 @@ async function check(){
   await query("UPDATE employees SET status='active' WHERE id=?",[employee]);
   await ok('/api/auth/logout',{},staff.token);
   assert.equal((await call('/api/v2/staff/me',undefined,staff.token)).status,401);
+  const bulk=await ok('/api/v2/staff-provision',{employees:[employee,legacyEmployee],reset:true},admin.token);
+  assert.equal(bulk.issued.length,2);
+  const newIssued=bulk.issued.find(x=>x.alias===issued.alias);
+  assert.ok(newIssued&&newIssued.password!==newPassword);
+  assert.equal((await call('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'})).status,401);
+  const bulkLogin=await ok('/api/auth/login',{email:newIssued.alias,password:newIssued.password,client:'v2'});
+  assert.equal(bulkLogin.profile.role_id,'staff_self');
+  const head=await ok('/api/v2/employee-roles?employee='+employee,undefined,admin.token);
+  await ok('/api/v2/employee-roles',{employee,roles:['sales_exec'],expected:head.accounts[0].roleIds},admin.token);
+  assert.equal((await call('/api/v2/staff-provision',{employees:[employee],reset:true},admin.token)).status,409);
   console.log('Real MariaDB workflow verified: Admin direct employee account creation and reset, migration preserving original assigned password, immediate login and optional eight-character password change, K40 token and idempotent punches, duplicate handling and scoped reports, tasks/leave, salary isolation, concurrent payment cap, inactive staff denial and server-side logout.');
  }finally{server.close();}
 }

@@ -175,6 +175,7 @@ test('unified account roles: approved combinations, least privilege, revocation 
  assert.deepEqual((await list(q,admin,'e5')).accounts[0].roleIds,['accountant','sales_exec']);
  assert.equal(db.prepare('SELECT COUNT(*) n FROM erp_v2_sessions').get().n,0);
  assert.equal((await plan(q,admin)).rows.find(r=>r.id==='e5').state,'active_operational');
+ await assert.rejects(provision(q,admin,'e5',hash,now.getTime(),true,true),/Only selected ordinary staff/);
  const reset=await provision(q,admin,'e5',hash,now.getTime(),true);
  assert.match(reset.password,/^[a-z]{24}$/);
  await assert.rejects(assign({...owner,userId:uid},['staff_self'],['accountant','sales_exec']),/own access/);

@@ -51,11 +51,12 @@ async function plan(q,a,now=Date.now()){
  });
  return {rows};
 }
-async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false){
+async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false,ordinaryOnly=false){
  authorized(a);fail(typeof employeeId==='string'&&employeeId.length<=128,'Invalid employee',400);
  const [employee]=await q("SELECT id,employee_code,full_name,branch_id,status FROM employees WHERE id=? AND deleted_at IS NULL FOR UPDATE",[employeeId]);
  fail(employee?.status==='active'&&employee.branch_id,'Active staff and branch required',400);
  const candidate=(await plan(q,a,now)).rows.find(r=>r.id===employeeId);
+ if(ordinaryOnly)fail(candidate&&['active_staff','pending_activation','recovery_required'].includes(candidate.state),'Only selected ordinary staff logins can be reset in bulk',409);
  fail(candidate && (['ready','pending_activation'].includes(candidate.state)||reset===true&&['active_staff','active_operational','recovery_required'].includes(candidate.state)),'Existing account or identity requires review',409);
  if(candidate.state!=='active_operational'){
  const [existingRole]=await q('SELECT id,name FROM roles WHERE id=? FOR UPDATE',[role]);
@@ -142,7 +143,7 @@ function mount(app,auth,active,pool,hashPassword,verifyPassword){
  };
  const v2=(req,res,next)=>req.v2Session?next():res.status(401).json({error:'Sign in using the V2 portal'});
  app.get('/api/v2/staff-provision',auth,active,v2,route((q,r)=>plan(q,r.access),false));
- app.post('/api/v2/staff-provision',auth,active,v2,route(async(q,r)=>{if(Array.isArray(r.body.employees)){authorized(r.access);const ids=[...new Set(r.body.employees)];fail(ids.length>=1&&ids.length<=50&&ids.every(x=>typeof x==='string'&&x.length<=128),'Select 1–50 employees',400);const issued=[];for(const id of ids.sort())issued.push(await provision(q,r.access,id,hashPassword));return {issued};}return provision(q,r.access,r.body.employee,hashPassword,Date.now(),r.body.reset===true);},true));
+ app.post('/api/v2/staff-provision',auth,active,v2,route(async(q,r)=>{if(Array.isArray(r.body.employees)){authorized(r.access);const ids=[...new Set(r.body.employees)];fail(ids.length>=1&&ids.length<=50&&ids.every(x=>typeof x==='string'&&x.length<=128),'Select 1–50 employees',400);const issued=[];const reset=r.body.reset===true;for(const id of ids.sort())issued.push(await provision(q,r.access,id,hashPassword,Date.now(),reset,reset));return {issued};}return provision(q,r.access,r.body.employee,hashPassword,Date.now(),r.body.reset===true);},true));
  app.post('/api/v2/staff-password',auth,active,v2,(req,res,next)=>{
   if(!limiter.attempt(req.ip||'unknown',req.access.email||'invalid'))return res.status(429).json({error:'Too many password-change attempts. Try again later.'});next();
  },route((q,r)=>changeOwnPassword(q,r.access,r.body,hashPassword,verifyPassword),true));
