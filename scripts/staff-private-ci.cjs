@@ -34,7 +34,7 @@ async function check(){
   const roster=await ok('/api/v2/staff-provision',undefined,admin.token);
   assert.equal(roster.rows.find(r=>r.id===employee).state,'ready');
   const issued=await ok('/api/v2/staff-provision',{employee},admin.token);
-  const newPassword=randomUUID();
+  const newPassword=randomBytes(6).toString('base64url'); // 8-character test fixture only
   assert.equal((await call('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'})).status,401);
   const initial=await call('/api/auth/login',{email:issued.alias,password:issued.activationCode,client:'v2'});
   assert.equal(initial.status,428);assert.equal(initial.data.setupRequired,true);assert.ok(!initial.data.token);
@@ -43,6 +43,7 @@ async function check(){
   assert.notEqual(issued.activationCode,replacement.activationCode);
   assert.equal((await call('/api/auth/login',{email:issued.alias,password:issued.activationCode,client:'v2'})).status,401);
   const next=await call('/api/auth/login',{email:replacement.alias,password:replacement.activationCode,client:'v2'});assert.equal(next.status,428);assert.ok(!next.data.token);
+  assert.equal((await call('/api/v2/staff-activate',{email:replacement.alias,code:replacement.activationCode,password:'seven77'})).status,400);
   await ok('/api/v2/staff-activate',{email:replacement.alias,code:replacement.activationCode,password:newPassword});
   const staff=await ok('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'});
   assert.equal(staff.profile.role_id,'staff_self');assert.equal(staff.profile.employee_id,employee);assert.deepEqual(staff.profile.permissions,[]);
