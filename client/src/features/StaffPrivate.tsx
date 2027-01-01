@@ -10,8 +10,12 @@ type Data={profile:Employee,canManage:boolean,today:string,attendance:Report,sal
 const time=(v:string|null)=>v?v.slice(11,19):'—';
 const initials=(v:string)=>v.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase();
 export function MyStaffProfile(){
- const {profile}=useAuth();
- return <Page title="My staff profile" subtitle="Your private employment, attendance and salary records." actions={<Link to="/work" className="btn btn-outline">My tasks & leave</Link>}>
+ const {profile,logout}=useAuth();
+ const [changing,setChanging]=useState(false);
+ const changeAction=useAction();
+ function changePassword(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=formValues(e);if(f.newPassword!==f.confirm){return;}void changeAction.run(()=>post("/api/v2/staff-password",{currentPassword:f.currentPassword,newPassword:f.newPassword}),"Password changed. Sign in again.").then(ok=>{if(ok)void logout();});}
+ return <Page title="My staff profile" subtitle="Your private employment, attendance and salary records." actions={<>{profile?.role_id==='staff_self'&&<button type="button" className="btn btn-outline" onClick={()=>setChanging(v=>!v)}>Change password</button>}<Link to="/work" className="btn btn-outline">My tasks & leave</Link></>}>
+  {changing&&<section className="card"><h2>Change your ERP password</h2><p className="muted">Use at least 8 characters; choose a password only you know. Changing it signs you out on all devices.</p><form className="form-grid" onSubmit={e=>{const f=e.currentTarget;const confirmation=f.elements.namedItem('confirm') as HTMLInputElement;const pw=f.elements.namedItem('newPassword') as HTMLInputElement;confirmation.setCustomValidity(confirmation.value!==pw.value?'Passwords do not match.':'');if(!confirmation.reportValidity()){e.preventDefault();return;}changePassword(e);}}><label>Current password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={72}/></label><label>New password (8+ characters)<input name="newPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} required/></label><label>Confirm password<input name="confirm" type="password" autoComplete="new-password" minLength={8} maxLength={72} required onInput={e=>e.currentTarget.setCustomValidity('')}/></label><button className="btn btn-primary align-end" disabled={changeAction.busy}>Save new password</button></form><Feedback {...changeAction}/></section>}
   {!profile?.employee_id?<Banner>Your login is not linked to an employee. Ask the owner or admin to link your existing account.</Banner>:<PrivateStaffPanel key={profile.employee_id} employee="me" showProfile/>}
  </Page>;
 }
@@ -56,17 +60,27 @@ function SalaryLedger({salary:s,today,path,canManage,refresh,paymentsOnly}:{sala
   <Banner>Amounts and payments are manually confirmed by authorized staff. Nothing is automatically deducted from attendance or transferred by the ERP. For corrections contact the owner/admin.</Banner>
  </>;
 }
-type ProvisionRow={id:string,full_name:string,employee_code:string,alias:string|null,state:string};
-type Issued={employee:string,alias:string,activationCode:string,expiresAt:string};
-export function StaffProvision(){
- const {isOwner}=useAuth();
+type ProvisionRow={id:string,full_name:string,employee_code:string,alias:string|null,state:string,expiresAt?:string,expired?:boolean};
+type Issued={employee:string,alias:string,password:string};
+export function StaffProvision({employee,onChanged}:{employee?:string,onChanged?:()=>void}={}){
+ const {isOwner,roleName}=useAuth();
  const result=useResource<{rows:ProvisionRow[]}>('/api/v2/staff-provision');
  const [issued,setIssued]=useState<Issued[]>([]);
- const action=useAction(result.reload);
- if(!isOwner)return null;
- return <section className="card"><h2>Prepare employee logins</h2><p className="muted">Create locked staff-only accounts with lowercase name-based @gmail.com ERP login aliases. These are not verified Gmail inboxes; never send email or recovery messages to them. Existing accounts and passwords stay unchanged. Verify each identity before issuing a private one-time temporary password.</p><State {...result} onRetry={result.reload}/><Feedback {...action}/>
- {issued.length>0&&<div className="notice good"><h3>Private temporary login details</h3><p>Temporary passwords expire after 48 hours. Use “First-time staff setup” to choose a permanent password; these cannot unlock the ERP by themselves. Share each only with its employee.</p>{issued.map(i=><div key={i.alias}><strong>{i.employee} — {i.alias}</strong><input readOnly aria-label={'Activation code for '+i.employee} value={i.activationCode} onFocus={e=>e.target.select()}/></div>)}<div className="button-row"><button className="btn btn-outline" onClick={()=>{void navigator.clipboard.writeText(issued.map(i=>i.employee+'\t'+i.alias+'\t'+i.activationCode).join('\n')).catch(()=>{});}}>Copy login ID and temporary password list</button><button className="btn btn-outline" onClick={()=>setIssued([])}>Hide codes</button></div></div>}
- {result.data&&result.data.rows.some(r=>r.state==='ready')&&<button className="btn btn-primary" disabled={action.busy} onClick={()=>{const ids=result.data!.rows.filter(r=>r.state==='ready').map(r=>r.id);if(ids.length<=50&&window.confirm('Create '+ids.length+' locked staff accounts after reviewing this list? Existing and unresolved accounts are skipped.')){setIssued([]);void action.run(async()=>{const x=await post<{issued:Issued[]}>('/api/v2/staff-provision',{employees:ids});setIssued(x.issued);},'Locked accounts created');}}}>Create all ready logins</button>}
- {result.data&&<Table headers={['Employee','Proposed ERP login','Status','Action']} rows={result.data.rows.map(r=>[<>{r.full_name}<small className="block muted">{r.employee_code}</small></>,r.alias||'Review required',<Badge value={r.state}/>,['ready','pending_activation'].includes(r.state)?<button className="btn btn-outline" disabled={action.busy} onClick={()=>{if(window.confirm('Issue a private activation code for '+r.full_name+'? Existing active accounts will not be changed.')){setIssued([]);void action.run(async()=>setIssued([await post<Issued>('/api/v2/staff-provision',{employee:r.id})]),'Activation code issued');}}}>{r.state==='ready'?'Create locked login':'Reissue code'}</button>:'—'])}/>}
+ const [search,setSearch]=useState(''),[copyMessage,setCopyMessage]=useState('');
+ const action=useAction(()=>{result.reload();onChanged?.();});
+ const rows=(result.data?.rows||[]).filter(r=>(!employee||r.id===employee)&&(!search||[r.full_name,r.employee_code,r.alias||''].some(v=>v.toLowerCase().includes(search.toLowerCase().trim()))));
+ const ready=rows.filter(r=>['ready','pending_activation'].includes(r.state));
+ if(!isOwner&&roleName!=='Admin')return null;
+ async function copy(details:Issued[]){try{await navigator.clipboard.writeText(details.map(i=>i.employee+'\t'+i.alias+'\t'+i.password).join('\n'));setCopyMessage('Copied. Share privately with the intended employee only.');}catch{setCopyMessage('Clipboard unavailable. Select and copy the displayed password.');}}
+ function issue(row:ProvisionRow){
+  const reset=row.state==='active_staff';
+  if(!window.confirm(reset?'Reset the login password for '+row.full_name+'? Their previous password and sessions will stop working.':'Enable a staff-only login and assign a new password to '+row.full_name+'? Any old setup password will stop working.'))return;
+  setIssued([]);setCopyMessage('');void action.run(async()=>setIssued([await post<Issued>('/api/v2/staff-provision',{employee:row.id,reset})]),reset?'Password reset':'Employee login enabled');
+ }
+ return <section className="card"><h2>Employee logins &amp; passwords</h2><p className="muted">Create an active staff-only account, or reset a selected employee's password. Employees sign in immediately, without a separate activation step. Gmail-format usernames are ERP-only. Share passwords individually; employees can change their passwords in My staff profile.</p><State {...result} onRetry={result.reload}/><Feedback {...action}/>
+ {issued.length>0&&<div className="notice good"><h3>Private assigned login details</h3><p>Copy and distribute individually. These credentials are displayed only after issuance or reset.</p>{issued.map(i=><div key={i.alias} className="credential-row"><strong>{i.employee}</strong><small className="block">{i.alias}</small><input readOnly aria-label={'Assigned password for '+i.employee} value={i.password} onFocus={e=>e.target.select()}/><button className="btn btn-outline" type="button" onClick={()=>void copy([i])}>Copy login and password</button></div>)}{copyMessage&&<p role="status">{copyMessage}</p>}<div className="button-row">{issued.length>1&&<button className="btn btn-outline" onClick={()=>void copy(issued)}>Copy all issued credentials</button>}<button className="btn btn-outline" onClick={()=>{setIssued([]);setCopyMessage('');}}>Hide passwords</button></div></div>}
+ {!employee&&<div className="filter-bar"><input aria-label="Search staff logins" placeholder="Search employee, code or login ID" value={search} onChange={e=>setSearch(e.target.value)}/><button className="btn btn-outline" onClick={result.reload}>Refresh status</button></div>}
+ {!employee&&ready.length>0&&ready.length<=50&&<button className="btn btn-primary" disabled={action.busy} onClick={()=>{if(window.confirm('Enable '+ready.length+' matching staff logins with new passwords? Existing active and unresolved accounts are skipped.')){setIssued([]);setCopyMessage('');void action.run(async()=>{const x=await post<{issued:Issued[]}>('/api/v2/staff-provision',{employees:ready.map(r=>r.id)});setIssued(x.issued);},'Staff logins enabled');}}}>Enable {ready.length} staff logins</button>}
+ {result.data&&<Table headers={['Employee','ERP login ID','Status','Action']} rows={rows.map(r=>[<>{r.full_name}<small className="block muted">{r.employee_code}</small></>,r.alias||(r.state==='already_linked'?'Existing login':'Review required'),<Badge value={r.state==='active_staff'?'active':r.expired?'expired_activation':r.state}/>,['ready','pending_activation','active_staff'].includes(r.state)?<button className="btn btn-outline" disabled={action.busy} onClick={()=>issue(r)}>{r.state==='active_staff'?'Reset password':r.state==='ready'?'Create login':'Enable login'}</button>:'—'])}/>}
  </section>;
 }

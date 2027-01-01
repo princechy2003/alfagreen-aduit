@@ -7,10 +7,17 @@ const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'producti
 if (!JWT_SECRET) throw new Error('JWT_SECRET must be set in production');
 const JWT_EXPIRES = '7d';
 const V2_SECONDS=8*60*60;
-const {randomUUID}=require('node:crypto');
+const {randomUUID,createHash}=require('node:crypto');
+const {MIGRATED_PREFIX}=require('./staff-provision');
 
 async function hashPassword(plain) { return bcrypt.hash(plain, 12); }
-async function verifyPassword(plain, hash) { return bcrypt.compare(plain, hash); }
+async function verifyPassword(plain, hash) {
+  if(typeof hash==='string'&&hash.startsWith(MIGRATED_PREFIX)){
+    if(typeof plain!=='string'||! /^(?:[a-z]{24}|[a-f0-9]{48})$/.test(plain))return false;
+    return bcrypt.compare(createHash('sha256').update(plain).digest('hex'),hash.slice(MIGRATED_PREFIX.length));
+  }
+  return bcrypt.compare(plain, hash);
+}
 
 function signToken(userId) { return jwt.sign({ sub: userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES }); }
 async function signV2Token(userId) {

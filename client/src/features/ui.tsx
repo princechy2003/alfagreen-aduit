@@ -31,7 +31,7 @@ export function State({loading,error,onRetry}:{loading:boolean,error?:string,onR
   return null;
 }
 export function Badge({value}:{value:unknown}){
-  const s=String(value??'unknown');return <span className={'v2-badge '+(['active','online','complete','approved','received','available','verified'].includes(s)?'good':['inactive','resigned','stale','missing_out','missing_in','multiple_punches','pending','returned','unlinked'].includes(s)?'warn':'neutral')}>{label(s)}</span>;
+  const s=String(value??'unknown');return <span className={'v2-badge '+(['active','online','complete','approved','received','available','verified'].includes(s)?'good':['inactive','resigned','stale','missing_out','missing_in','multiple_punches','pending','pending_activation','expired_activation','identity_review','duplicate_review','linked_review','returned','unlinked'].includes(s)?'warn':'neutral')}>{label(s)}</span>;
 }
 export function Table({headers,rows,empty='No records found'}:{headers:string[],rows:ReactNode[][],empty?:string}){
   return <div className="table-scroll"><table className="v2-table"><thead><tr>{headers.map(h=><th key={h} scope="col">{h}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j}>{c??'—'}</td>)}</tr>):<tr><td colSpan={headers.length} className="empty-cell">{empty}</td></tr>}</tbody></table></div>;

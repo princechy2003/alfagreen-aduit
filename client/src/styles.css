@@ -392,6 +392,7 @@ a { color: inherit; }
 .sync-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#435d4e;font-size:.85rem}
 .v2-note{border-left:3px solid #77a990;background:#eaf3ed;padding:13px 16px;border-radius:7px;font-size:.86rem;line-height:1.55;color:#334f3f}
 .notice{border-radius:8px;padding:10px 13px;font-size:.87rem}.notice.good{background:#e5f6ec;color:#135d36}.notice.bad{background:#fbe8e8;color:#902b29}
+.credential-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 0;border-top:1px solid rgba(19,93,54,.18);align-items:center}.credential-row>strong,.credential-row>small{grid-column:1/-1;overflow-wrap:anywhere}.credential-row input{min-width:0;width:100%;font-family:ui-monospace,monospace;letter-spacing:.015em}.credential-row .btn{white-space:normal;text-align:left}@media(max-width:600px){.credential-row{grid-template-columns:minmax(0,1fr)}.credential-row .btn{justify-content:center}}
 .state{display:flex;gap:10px;align-items:center;justify-content:space-between;min-height:56px}
 .stat-grid.compact{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}.stat-card{min-width:0}
 .v2-page .stat-card>strong{font-size:clamp(1rem,2vw,1.65rem);overflow-wrap:anywhere}

@@ -2,7 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {DatabaseSync}=require('node:sqlite');
 const {read,mutate,authz,cents}=require('./staff-private');
-const {plan,provision,activate}=require('./staff-provision');
+const {plan,provision,enablePrepared,changeOwnPassword,validateNewPassword,MIGRATED_PREFIX}=require('./staff-provision');
+const {createHash}=require('node:crypto');
 const {createLimiter}=require('./login-guard');
 const now=new Date('2026-12-31T13:00:00Z'),env={K40_BRANCH:'a',K40_SERIAL:'D'};
 function fixture(){
@@ -28,6 +29,8 @@ function fixture(){
  CREATE TABLE roles(id PRIMARY KEY,name UNIQUE,description);
  CREATE TABLE role_permissions(role_id,allow);
  CREATE TABLE staff_activation(user_id PRIMARY KEY,employee_id UNIQUE,code_hash,expires_at);
+ CREATE TABLE erp_v2_sessions(id PRIMARY KEY,user_id,expires_at);
+ CREATE TABLE staff_login_migration_backup(user_id PRIMARY KEY,employee_id,prior_password_hash,prior_code_hash,prior_expires_at);
  `);
  const q=async(sql,args)=>{const stmt=db.prepare(sql.replaceAll(' FOR UPDATE',''));return sql.trimStart().startsWith('SELECT')?stmt.all(...(args||[])):{affectedRows:stmt.run(...(args||[])).changes};};
  const base={userId:'u1',email:'employee@demo.invalid',profile:{status:'active',employee_id:'e1',branch_id:'a'},permissions:new Set(['employees'])};
@@ -75,31 +78,66 @@ test('rejects duplicate due, invalid month, invalid amounts and future payments'
  await assert.rejects(mutate(q,owner,'e1',{action:'salary_due',month:'2026-12',amount:'200'},now),/already/);
  await assert.rejects(mutate(q,owner,'e1',{action:'salary_term',month:'2026-12',amount:'100'},now),/already confirmed/);
 });
-test('owner-only provisioning skips existing and unresolved identities, locks new account, requires one-time activation',async()=>{
- const {db,q,owner,admin,staff}=fixture();
+test('Owner/Admin create directly active staff-only logins and reset only explicit staff targets',async()=>{
+ const {db,q,owner,admin,staff}=fixture(),hash=async x=>'hash-'+x;
  const rows=(await plan(q,owner)).rows;
  assert.equal(rows.find(r=>r.id==='e1').state,'already_linked');
  assert.equal(rows.find(r=>r.id==='e4').state,'identity_review');
  assert.equal(rows.find(r=>r.id==='e6').state,'existing_account_review');
  assert.equal(rows.find(r=>r.id==='e5').alias,'unlinked.person@gmail.com');
- await assert.rejects(plan(q,admin),/denied/);
- await assert.rejects(provision(q,staff,'e5',async x=>'hash-'+x,now.getTime()),/denied/);
- await assert.rejects(provision(q,owner,'e1',async x=>'hash-'+x,now.getTime()),/requires review/);
- const created=await provision(q,owner,'e5',async x=>'hash-'+x,now.getTime());
- assert.equal(db.prepare('SELECT is_active FROM users WHERE email=?').get(created.alias).is_active,0);
- assert.equal(db.prepare('SELECT status FROM user_profiles WHERE employee_id=?').get('e5').status,'suspended');
- assert.match(created.activationCode,/^[a-z]{24}$/);
- assert.notEqual(db.prepare('SELECT code_hash FROM staff_activation').get().code_hash,created.activationCode);
- await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'unlinkedperson'},async x=>'hash-'+x,now.getTime()),/other than/);
- await assert.rejects(activate(q,{email:created.alias,code:'0'.repeat(48),password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
- const reissued=await provision(q,owner,'e5',async x=>'hash-'+x,now.getTime());
- assert.notEqual(created.activationCode,reissued.activationCode);
- await assert.rejects(activate(q,{email:created.alias,code:created.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
- await activate(q,{email:created.alias,code:reissued.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime());
+ await assert.rejects(plan(q,staff),/denied/);
+ await assert.rejects(provision(q,staff,'e5',hash,now.getTime()),/denied/);
+ await assert.rejects(provision(q,owner,'e1',hash,now.getTime(),true),/requires review/);
+ const created=await provision(q,admin,'e5',hash,now.getTime());
+ assert.match(created.password,/^[a-z]{24}$/);
  assert.equal(db.prepare('SELECT is_active FROM users WHERE email=?').get(created.alias).is_active,1);
- assert.equal(db.prepare('SELECT role_id FROM user_profiles WHERE employee_id=?').get('e5').role_id,'staff_self');
+ assert.equal(db.prepare('SELECT password_hash FROM users WHERE email=?').get(created.alias).password_hash,'hash-'+created.password);
+ assert.equal(db.prepare('SELECT status FROM user_profiles WHERE employee_id=?').get('e5').status,'active');
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM staff_activation').get().n,0);
+ assert.equal((await plan(q,admin)).rows.find(r=>r.id==='e5').state,'active_staff');
+ await assert.rejects(provision(q,admin,'e5',hash,now.getTime()),/requires review/);
+ const uid=db.prepare('SELECT id FROM users WHERE email=?').get(created.alias).id;
+ db.prepare("INSERT INTO erp_v2_sessions VALUES (?,?,?)").run('s1',uid,999);
+ const reset=await provision(q,admin,'e5',hash,now.getTime(),true);
+ assert.notEqual(reset.password,created.password);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM erp_v2_sessions').get().n,0);
+ const a={...staff,roleId:'staff_self',userId:uid,profile:{...staff.profile,employee_id:'e5'}};
+ const verify=async(p,h)=>h==='hash-'+p;
+ await assert.rejects(changeOwnPassword(q,a,{currentPassword:'wrong',newPassword:'T3st-A9!'},hash,verify),/Incorrect/);
+ await assert.rejects(changeOwnPassword(q,a,{currentPassword:reset.password,newPassword:'seven77'},hash,verify),/at least 8/);
+ await assert.rejects(changeOwnPassword(q,a,{currentPassword:reset.password,newPassword:'12345678'},hash,verify),/less predictable/);
+ await changeOwnPassword(q,a,{currentPassword:reset.password,newPassword:'T3st-A9!'},hash,verify);
+ assert.equal(db.prepare('SELECT password_hash FROM users WHERE id=?').get(uid).password_hash,'hash-T3st-A9!');
  assert.equal(db.prepare('SELECT password_hash FROM users WHERE id=?').get('u1').password_hash,'original');
- await assert.rejects(activate(q,{email:created.alias,code:reissued.activationCode,password:'valid-password-test'},async x=>'hash-'+x,now.getTime()),/unavailable/);
+});
+test('prepared staff migration retains valid assigned credentials, skips expired and unsafe links',async()=>{
+ const {db,q,admin}=fixture(),hash=async x=>'hash-'+x;
+ db.exec("INSERT INTO roles VALUES ('staff_self','Staff Self Service','Staff'),('owner','Owner','Owner')");
+ const original='abcdefghijklmnopqrstuvwxyz'.slice(0,24),digest=createHash('sha256').update(original).digest('hex');
+ const expiry=Math.floor(now.getTime()/1000)+3600;
+ function pending(e,id,email,end,role='staff_self'){
+   const person=db.prepare('SELECT full_name,branch_id FROM employees WHERE id=?').get(e);
+   db.prepare('INSERT INTO users VALUES (?,?,?,?,?)').run(id,email,'locked',person.full_name,0);
+   db.prepare('INSERT INTO user_profiles VALUES (?,?,?,?,?,?,?,?)').run(id+'-p',id,email,person.full_name,'suspended',role,e,person.branch_id);
+   db.prepare('INSERT INTO staff_activation VALUES (?,?,?,?)').run(id,e,digest,end);
+ }
+ pending('e5','old','unlinked.person@gmail.com',expiry);
+ pending('e2','expired','example.two@gmail.com',expiry-7200);
+ pending('e3','head','head@example.invalid',expiry,'owner');
+ assert.deepEqual(await enablePrepared(q,hash,now.getTime()),{enabled:1,review:2});
+ assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='old'").get().password_hash,MIGRATED_PREFIX+'hash-'+digest);
+ assert.equal(db.prepare("SELECT is_active FROM users WHERE id='old'").get().is_active,1);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM staff_login_migration_backup").get().n,1);
+ assert.equal(db.prepare("SELECT is_active FROM users WHERE id='expired'").get().is_active,0);
+ assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='head'").get().password_hash,'locked');
+ assert.deepEqual(await enablePrepared(q,hash,now.getTime()),{enabled:0,review:2});
+ assert.equal((await plan(q,admin)).rows.find(r=>r.id==='e3').alias,null);
+ await assert.rejects(provision(q,admin,'e3',hash,now.getTime(),true),/requires review/);
+ db.exec("UPDATE employees SET status='inactive' WHERE id='e5'");
+ await assert.rejects(provision(q,admin,'e5',hash,now.getTime(),true),/Active staff/);
+ db.exec("UPDATE employees SET status='active' WHERE id='e5'; INSERT INTO role_permissions VALUES ('staff_self',1)");
+ await assert.rejects(provision(q,admin,'e5',hash,now.getTime(),true),/unexpected permissions/);
+ assert.throws(()=>validateNewPassword('unlinkedperson','Unlinked Person','unlinked.person@gmail.com','previous'),/other than/);
 });
 test('login guard throttles repeated email attempts, handles expiry and success',()=>{
  let n=0;const lim=createLimiter(()=>n,1000);

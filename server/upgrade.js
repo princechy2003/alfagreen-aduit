@@ -26,6 +26,17 @@ async function upgrade(db,splitSql) {
         } else throw new Error('Unexpected migration statement');
       }
     }
+    // Idempotent rollout: only unexpired, verified staff-only invitations are
+    // enabled. Expired, ambiguous and elevated-role records remain for review.
+    await db.beginTransaction();
+    try {
+      const q=async(sql,args)=>(await db.execute(sql,args))[0];
+      const {enablePrepared}=require('./staff-provision');
+      const {hashPassword}=require('./auth');
+      const result=await enablePrepared(q,hashPassword);
+      await db.commit();
+      if(result.enabled||result.review)console.log('Staff login migration:',result);
+    } catch(e) {await db.rollback();throw e;}
   } finally {
     await db.query("SELECT RELEASE_LOCK(CONCAT('alfa-',LEFT(DATABASE(),50)))");
   }

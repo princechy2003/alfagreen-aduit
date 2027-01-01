@@ -1,7 +1,7 @@
 import {useState,type FormEvent} from 'react';
 import {Link,useNavigate,useParams} from 'react-router-dom';
 import {useAuth} from '../auth/AuthContext.jsx';
-import {PrivateStaffPanel} from './StaffPrivate';
+import {PrivateStaffPanel,StaffProvision} from './StaffPrivate';
 import {api} from '../api.js';
 import {Badge,Banner,Feedback,Metric,Page,State,Table,formValues,useAction,useResource,post} from './ui';
 type Employee={id:string,employee_code:string,full_name:string,phone:string|null,email:string|null,department:string|null,designation:string|null,joining_date:string|null,branch_id:string,branch_name:string,status:string,login_linked?:number};
@@ -84,7 +84,7 @@ function EmployeeDetail({id,onNavigate}:{id:string,onNavigate:(path:string)=>voi
    {tab==='Attendance'&&<section className="card"><h2>Fingerprint mapping</h2><Table headers={['Device PIN','Effective from']} rows={data.mappings.map(m=>[m.pin,m.first_day])} empty={data.mappingAvailable===false?"Device mapping service not initialized":"No fingerprint mapping"}/><div className="button-row"><Link className="btn btn-primary" to={'/attendance?employee='+encodeURIComponent(e.id)}>View attendance report</Link></div></section>}
    {tab==='Salary'&&data.canEdit&&<PrivateStaffPanel key={e.id} employee={e.id}/>}
    {tab==='Work & leave'&&<section className="card"><h2>Work and leave</h2><p>{data.account?'Tasks and leave use the existing linked ERP login.':'Link an existing account before assigning work through the authenticated staff workflow.'}</p><Link className="btn btn-outline" to="/work">Open work and leave</Link></section>}
-   {tab==='Access'&&<section className="card"><h2>Account linkage</h2><dl className="detail-grid"><div><dt>Login</dt><dd>{data.account?'Linked':'Not linked'}</dd></div><div><dt>Role</dt><dd>{data.account?.role||'—'}</dd></div><div><dt>Account status</dt><dd>{data.account?<Badge value={data.account.status}/>:'—'}</dd></div></dl>{data.canEdit&&<button className="btn btn-primary" onClick={()=>onNavigate('/team-access?employee='+encodeURIComponent(id))}>Manage account link</button>}</section>}
+   {tab==='Access'&&<><section className="card"><h2>Account linkage</h2><dl className="detail-grid"><div><dt>Login</dt><dd>{data.account?'Linked':'Not linked'}</dd></div><div><dt>Role</dt><dd>{data.account?.role||'—'}</dd></div><div><dt>Account status</dt><dd>{data.account?<Badge value={data.account.status}/>:'—'}</dd></div></dl>{data.canEdit&&<button className="btn btn-primary" onClick={()=>onNavigate('/team-access?employee='+encodeURIComponent(id))}>Link existing account</button>}</section>{data.canEdit&&<StaffProvision employee={id} onChanged={result.reload}/>}</>}
   </>}
  </Page>;
 }

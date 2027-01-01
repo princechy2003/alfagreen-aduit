@@ -16,7 +16,8 @@ capture = []
 errors = []
 demo = {'user':user, 'profile':profile}
 staffs=[employee.copy()]
-state = dict(role='Owner')
+state = dict(role='Owner',provisioned=False)
+temp_code='abcdefghijklmnopqrstuvwx'
 totals=dict(days=1,complete=1,review=0,raw=2,repeats=0,net_minutes=510,net_days=1,late_minutes=0)
 att=dict(today='2026-12-31',manager=True,controls=True,heartbeat=dict(state='online',seen='2026-12-31T03:00:00Z'),rows=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',pin='2',date='2026-12-31',in_at='2026-12-31T08:00:00',out_at='2026-12-31T17:30:00',status='complete',net_minutes=510,late_minutes=0,repeats=0)],totals=totals,byEmployee=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',**totals)],byMonth=[dict(month='2026-12',**totals)],unmapped=[],mappings=[dict(pin='2',employee='demo-e1',first_day='2026-12-31')],employees=[employee],pinOptions=[],rules=[dict(first_day='2026-12-31',start_at='08:00',end_at='17:30',grace=75,break_minutes=60,repeat_seconds=60,weekdays='012345')])
 dealer=dict(id='dealer1',company='Example Dealer',location='Demo',email='dealer@example.invalid',active=1,ceiling='10000')
@@ -31,12 +32,17 @@ def handler(route):
         return route.fulfill(path=str(root/'index.html'),content_type='text/html')
     body=req.post_data_json if req.method in ['POST','PATCH'] else {}
     if req.method in ['POST','PATCH']:capture.append((p,body))
-    if p=='/api/auth/login': data={**demo,'token':'synthetic-fixture-token'}
+    if p=='/api/auth/login':
+        data={**demo,'token':'synthetic-fixture-token'}
     elif p=='/api/auth/me':data=demo
     elif p=='/api/auth/logout':data={'ok':True}
     elif p=='/api/v2/staff-provision':
-        data={'rows':[{'id':'demo-e1','full_name':'Example Employee','employee_code':'DEMO-001','alias':'example.employee@staff.example.invalid','state':'ready'}]}
-    elif p=='/api/v2/staff-activate':data={'ok':True}
+        issued={'employee':'Example Employee','alias':'example.employee@gmail.com','password':temp_code}
+        if req.method=='POST':
+            state['provisioned']=True
+            data={'issued':[issued]} if body.get('employees') else issued
+        else:data={'rows':[{'id':'demo-e1','full_name':'Example Employee','employee_code':'DEMO-001','alias':'example.employee@gmail.com','state':'active_staff' if state['provisioned'] else 'ready'}]}
+    elif p=='/api/v2/staff-password':data={'ok':True}
     elif p.startswith('/api/v2/staff/'):
         if req.method=='POST':data={'ok':True}
         else:
@@ -112,8 +118,28 @@ with sync_playwright() as pw:
     page.screenshot(path=str(root.parent.parent/'v2-mobile-check.png'))
     page.set_viewport_size({'width':1440,'height':920})
     page.screenshot(path=str(root.parent.parent/'v2-desktop-check.png'))
+    # Admin uses the same restricted onboarding component, including one-row issuance.
+    demo['profile']={**profile,'role':{'name':'Admin'},'role_id':'admin','permissions':[]}
+    adminctx=browser.new_context(viewport={'width':390,'height':844})
+    adminctx.route(origin+'/**',handler)
+    adminctx.add_init_script("sessionStorage.setItem('ag_v2_session','synthetic-fixture-token')")
+    adminpage=adminctx.new_page();adminpage.on('pageerror',lambda e:errors.append(str(e)));adminpage.on('dialog',lambda d:d.accept())
+    adminpage.goto(origin+'/v2/employees/demo-e1')
+    adminpage.get_by_role('tab',name='Access',exact=True).click()
+    expect(adminpage.get_by_role('heading',name='Employee logins & passwords')).to_be_visible()
+    adminpage.get_by_role('button',name='Create login',exact=True).click()
+    expect(adminpage.get_by_label('Assigned password for Example Employee')).to_have_value(temp_code)
+    expect(adminpage.get_by_role('button',name='Reset password')).to_be_visible()
+    assert adminpage.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Admin mobile provisioning overflow'
+    adminpage.get_by_role('button',name='Hide passwords').click()
+    expect(adminpage.get_by_label('Assigned password for Example Employee')).to_have_count(0)
+    adminpage.get_by_role('button',name='Reset password').click()
+    expect(adminpage.get_by_label('Assigned password for Example Employee')).to_have_value(temp_code)
+    assert sum(p=='/api/v2/staff-provision' and b.get('employee')=='demo-e1' for p,b in capture)==2
+    adminpage.get_by_role('button',name='Hide passwords').click()
+    adminctx.close()
     # A new scoped staff session cannot navigate to owner-only dealer views.
-    demo['profile']={**profile,'role':{'name':'Staff'},'role_id':'staff','employee_id':'demo-e1','permissions':[]}
+    demo['profile']={**profile,'role':{'name':'Staff Self Service'},'role_id':'staff_self','employee_id':'demo-e1','permissions':[]}
     scoped=browser.new_context()
     scoped.route(origin+'/**',handler)
     scoped.add_init_script("sessionStorage.setItem('ag_v2_session','synthetic-fixture-token')")
@@ -139,14 +165,18 @@ with sync_playwright() as pw:
     first=browser.new_context()
     first.route(origin+'/**',handler)
     setup=first.new_page();setup.goto(origin+'/v2/login')
-    setup.get_by_role('button',name='First-time staff setup').click()
-    setup.get_by_label('Email',exact=True).fill('example.employee@example.invalid')
-    setup.get_by_label('Temporary password / activation code').fill('synthetictemporarycodeaa')
-    setup.get_by_label('New password (12+ characters)',exact=True).fill('synthetic-permanent-password')
-    setup.get_by_label('Confirm new password').fill('synthetic-permanent-password')
-    setup.get_by_role('button',name='Activate account',exact=True).click()
-    expect(setup.get_by_role('status').filter(has_text='Account activated')).to_be_visible()
-    assert any(p=='/api/v2/staff-activate' for p,b in capture)
+    setup.get_by_label('Email',exact=True).fill('example.employee@gmail.com')
+    setup.get_by_label('Password',exact=True).fill(temp_code)
+    setup.get_by_role('button',name='Sign in',exact=True).click()
+    expect(setup.get_by_role('heading',name='My staff profile')).to_be_visible()
+    expect(setup.get_by_role('button',name='First-time staff setup')).to_have_count(0)
+    setup.get_by_role('button',name='Change password').click()
+    setup.get_by_label('Current password',exact=True).fill(temp_code)
+    setup.get_by_label('New password (8+ characters)',exact=True).fill('T3st-A9!')
+    setup.get_by_label('Confirm password',exact=True).fill('T3st-A9!')
+    setup.get_by_role('button',name='Save new password',exact=True).click()
+    expect(setup.get_by_role('heading',name='Welcome back')).to_be_visible()
+    assert any(p=='/api/v2/staff-password' for p,b in capture)
     assert not errors, errors
     browser.close()
 print('V2 browser smoke passed: auth, deep link, employee create/edit, profile, attendance CSV, native routes, mobile overflow, owner-only route denial, self-service profile, private attendance and salary, staff route isolation.')

@@ -24,3 +24,9 @@ CREATE TABLE IF NOT EXISTS staff_activation (
  user_id VARCHAR(128) PRIMARY KEY, employee_id VARCHAR(128) NOT NULL UNIQUE,
  code_hash CHAR(64) NOT NULL, expires_at BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Private rollback snapshot for direct-login migration; never exposed through generic CRUD.
+CREATE TABLE IF NOT EXISTS staff_login_migration_backup (
+ user_id VARCHAR(128) PRIMARY KEY, employee_id VARCHAR(128) NOT NULL,
+ prior_password_hash VARCHAR(255) NOT NULL, prior_code_hash CHAR(64) NOT NULL,
+ prior_expires_at BIGINT NOT NULL, migrated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
