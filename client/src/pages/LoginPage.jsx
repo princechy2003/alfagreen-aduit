@@ -3,6 +3,8 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 
+const STAFF_PASSWORD_MIN = 8;
+
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
   const navigate = useNavigate();
@@ -85,19 +87,19 @@ export default function LoginPage() {
             </label>
             {activation&&<label>Temporary password / activation code<input type="password" value={code} onChange={e=>setCode(e.target.value)} required autoComplete="off" /></label>}
             <label>
-              {activation?"New password (12+ characters)":"Password"}
+              {activation?`New password (${STAFF_PASSWORD_MIN}+ characters)`:"Password"}
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Your password"
                 autoComplete={activation?"new-password":"current-password"}
-                minLength={activation?12:undefined}
+                minLength={activation?STAFF_PASSWORD_MIN:undefined}
                 maxLength={activation?72:256}
                 required
               />
             </label>
-            {activation&&<label>Confirm new password<input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)} autoComplete="new-password" minLength={12} required /></label>}
+            {activation&&<label>Confirm new password<input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)} autoComplete="new-password" minLength={STAFF_PASSWORD_MIN} required /></label>}
             <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
               {submitting?"Please wait…":activation?"Activate account":"Sign in"}
             </button>
