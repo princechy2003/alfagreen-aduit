@@ -4,6 +4,7 @@ const {createLimiter}=require('./login-guard');
 const fail=(ok,message='Access denied',status=403)=>{if(!ok)throw Object.assign(new Error(message),{httpStatus:status});};
 const DOMAIN='gmail.com'; // ERP sign-in aliases only, never verified mailbox addresses.
 const role='staff_self';
+const STAFF_PASSWORD_MIN=8;
 const normal=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
 // Gmail ignores dots and +tags. Do not reserve a second internal login for a
 // canonical Gmail address already present on a user or pre-provisioned profile.
@@ -82,11 +83,12 @@ async function temporaryLogin(q,email,code,now=Date.now()){
  return !grant;
 }
 async function activate(q,b,hashPassword,now=Date.now()){
- fail(b&&typeof b.email==='string'&&b.email.length<=255&&validCode(b.code)&&typeof b.password==='string'&&b.password.length>=12&&Buffer.byteLength(b.password)<=72,'Invalid activation or password (minimum 12 characters)',400);
+ fail(b&&typeof b.email==='string'&&b.email.length<=255&&validCode(b.code)&&typeof b.password==='string'&&b.password.length>=STAFF_PASSWORD_MIN&&Buffer.byteLength(b.password)<=72,'Invalid activation or password (minimum '+STAFF_PASSWORD_MIN+' characters)',400);
  const row=await pendingRow(q,b.email,true);
  fail(eligible(row)&&Number(row.expires_at)>Math.floor(now/1000)&&matchesCode(row,b.code),'Activation unavailable or expired',400);
  const [grant]=await q('SELECT role_id FROM role_permissions WHERE role_id=? AND allow=1 LIMIT 1',[role]);fail(!grant,'Staff role configuration requires review',409);
  const norm=v=>normal(v).replace(/[^a-z0-9]/g,'');
+ fail(!['12345678','123456789','1234567890','password','password1','password123','qwerty123','abcd1234','00000000','11111111','iloveyou'].includes(norm(b.password)),'Choose a less predictable password',400);
  fail(norm(b.password)!==norm(b.code)&&norm(b.password)!==norm(row.full_name)&&!norm(b.password).includes(norm(b.email.split('@')[0])),'Choose a password other than your temporary password, name or login',400);
  const hash=await hashPassword(b.password);
  await q('UPDATE users SET password_hash=?,is_active=1 WHERE id=?',[hash,row.user_id]);
