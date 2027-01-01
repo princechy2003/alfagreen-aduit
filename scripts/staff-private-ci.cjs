@@ -31,7 +31,7 @@ async function check(){
   const origin='http://127.0.0.1:'+server.address().port;
   async function call(path,body,token){const r=await fetch(origin+path,{method:body===undefined?'GET':'POST',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json()};}
   async function ok(path,body,token){const r=await call(path,body,token);assert.equal(r.status,200,JSON.stringify(r.data));return r.data;}
-  const health=await ok('/api/health');assert.equal(health.ok,true);assert.equal(health.staffOnboarding,3);
+  const health=await ok('/api/health');assert.equal(health.ok,true);assert.equal(health.staffOnboarding,3);assert.equal(health.employeeRoles,1);
   const login=await ok('/api/auth/login',{email:owner.email,password,client:'v2'});
   const admin=await ok('/api/auth/login',{email:adminEmail,password:adminPassword,client:'v2'});
   assert.equal(admin.profile.role.name,'Admin');
@@ -99,6 +99,24 @@ async function check(){
   assert.equal((await call('/api/query',{table:'employees',select:'*'},staff.token)).status,403);
   assert.equal((await call('/api/v2/staff-provision',undefined,staff.token)).status,403);
   assert.equal((await call('/api/v2/stock',undefined,staff.token)).status,403);
+  const roles=await ok('/api/v2/employee-roles?employee='+employee,undefined,admin.token);
+  assert.deepEqual(roles.accounts[0].roleIds,['staff_self']);
+  assert.equal((await call('/api/v2/employee-roles',undefined,staff.token)).status,403);
+  assert.equal((await call('/api/v2/employee-roles',{employee,roles:['admin'],expected:['staff_self']},admin.token)).status,403);
+  await ok('/api/v2/employee-roles',{employee,roles:['sales_exec','accountant'],expected:['staff_self']},admin.token);
+  assert.equal((await call('/api/v2/staff/me',undefined,staff.token)).status,401);
+  const combined=await ok('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'});
+  assert.equal(combined.profile.role_id,'accountant');
+  assert.deepEqual(combined.profile.roles.map(r=>r.id).sort(),['accountant','sales_exec']);
+  assert.ok(combined.profile.permissions.includes('accounting'));
+  assert.ok(combined.profile.permissions.includes('stock'));
+  assert.equal((await call('/api/v2/staff/'+other,undefined,combined.token)).status,404);
+  assert.equal((await call('/api/v2/employee-roles',undefined,combined.token)).status,403);
+  await ok('/api/v2/employee-roles',{employee,roles:['staff_self'],expected:['accountant','sales_exec']},admin.token);
+  assert.equal((await call('/api/v2/staff/me',undefined,combined.token)).status,401);
+  const restored=await ok('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'});
+  assert.deepEqual(restored.profile.permissions,[]);
+  staff.token=restored.token;
   await query("UPDATE employees SET status='inactive' WHERE id=?",[employee]);
   assert.equal((await call('/api/v2/staff/me',undefined,staff.token)).status,403);
   await query("UPDATE employees SET status='active' WHERE id=?",[employee]);

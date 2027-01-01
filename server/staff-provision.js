@@ -1,6 +1,7 @@
 'use strict';
 const {randomUUID,randomInt}=require('node:crypto');
 const {createLimiter}=require('./login-guard');
+const {operational,primaryFor}=require('./employee-roles');
 const fail=(ok,message='Access denied',status=403)=>{if(!ok)throw Object.assign(new Error(message),{httpStatus:status});};
 const DOMAIN='gmail.com'; // ERP sign-in aliases only, never verified mailbox addresses.
 const role='staff_self';
@@ -20,6 +21,7 @@ async function plan(q,a,now=Date.now()){
  const users=await q("SELECT u.id,u.email,u.full_name,u.is_active,p.employee_id,p.branch_id FROM users u LEFT JOIN user_profiles p ON p.auth_user_id=u.id",[]);
  const profiles=await q("SELECT p.id,p.employee_id,p.email,p.full_name,p.branch_id,p.auth_user_id,p.role_id,p.status,r.name AS role_name FROM user_profiles p LEFT JOIN roles r ON r.id=p.role_id",[]);
  const activations=await q("SELECT user_id,employee_id,expires_at FROM staff_activation",[]);
+ const supplemental=await q("SELECT ep.profile_id,ep.role_id,r.name FROM erp_profile_roles ep LEFT JOIN roles r ON r.id=ep.role_id",[]);
  const claimed=new Set([...users,...profiles].map(u=>canonical(u.email)));
  const rows=employees.map(e=>{
   const link=profiles.find(p=>p.employee_id===e.id), proposed=alias(e.full_name,e.employee_code);
@@ -27,9 +29,12 @@ async function plan(q,a,now=Date.now()){
   if(link){
    const u=users.find(x=>x.id===link.auth_user_id);
    const visible=a.isOwner||(!['Owner','Admin'].includes(link.role_name)&&!['owner','admin'].includes(link.role_id));
-   const activeStaff=!!(u&&Number(u.is_active)&&link.role_id===role&&link.role_name==='Staff Self Service'&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation);
-   const pending=!!(activation&&u&&!Number(u.is_active)&&link.role_id===role&&link.status==='suspended'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email));
-   return {...e,alias:visible?link.email:null,state:e.status!=='active'?'inactive':pending?'pending_activation':activeStaff?'active_staff':activation?'linked_review':'already_linked',...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
+   const extras=supplemental.filter(r=>r.profile_id===link.id);
+   const effective=[link.role_id,...extras.map(x=>x.role_id)];
+   const activeOperational=!!(u&&Number(u.is_active)&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation&&effective.every(id=>operational.includes(id))&&primaryFor(effective)===link.role_id&&link.role_name&&!['Owner','Admin','Staff Self Service'].includes(link.role_name)&&extras.every(x=>x.name&&!['Owner','Admin','Staff Self Service'].includes(x.name)));
+   const activeStaff=!!(!extras.length&&u&&Number(u.is_active)&&link.role_id===role&&link.role_name==='Staff Self Service'&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation);
+   const pending=!!(!extras.length&&activation&&u&&!Number(u.is_active)&&link.role_id===role&&link.status==='suspended'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email));
+   return {...e,alias:visible?link.email:null,state:e.status!=='active'?'inactive':pending?'pending_activation':activeStaff?'active_staff':activeOperational?'active_operational':activation?'linked_review':'already_linked',...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
   }
   if(e.status!=='active')return {...e,alias:null,state:'inactive'};
   if(!known(e.full_name)||!proposed)return {...e,alias:null,state:'identity_review'};
@@ -44,11 +49,13 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false)
  const [employee]=await q("SELECT id,employee_code,full_name,branch_id,status FROM employees WHERE id=? AND deleted_at IS NULL FOR UPDATE",[employeeId]);
  fail(employee?.status==='active'&&employee.branch_id,'Active staff and branch required',400);
  const candidate=(await plan(q,a,now)).rows.find(r=>r.id===employeeId);
- fail(candidate && (['ready','pending_activation'].includes(candidate.state)||reset===true&&candidate.state==='active_staff'),'Existing account or identity requires review',409);
+ fail(candidate && (['ready','pending_activation'].includes(candidate.state)||reset===true&&['active_staff','active_operational'].includes(candidate.state)),'Existing account or identity requires review',409);
+ if(candidate.state!=='active_operational'){
  const [existingRole]=await q('SELECT id,name FROM roles WHERE id=? FOR UPDATE',[role]);
  if(!existingRole){fail(candidate.state==='ready','Staff role missing; review configuration',409);await q('INSERT INTO roles (id,name,description) VALUES (?,?,?)',[role,'Staff Self Service','Own profile, attendance, salary, tasks and leave only']);}
  else fail(existingRole.name==='Staff Self Service','Role configuration requires review',409);
  const [grant]=await q('SELECT role_id FROM role_permissions WHERE role_id=? AND allow=1 LIMIT 1',[role]);fail(!grant,'Staff self-service role has unexpected permissions',409);
+ }
  const password=temporaryPassword(),hash=await hashPassword(password);
  let userId;
  if(candidate.state==='pending_activation'){
@@ -58,8 +65,8 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false)
   await q('UPDATE users SET password_hash=?,is_active=1 WHERE id=?',[hash,userId]);
   await q("UPDATE user_profiles SET status='active' WHERE auth_user_id=? AND employee_id=?",[userId,employeeId]);
   await q('DELETE FROM staff_activation WHERE user_id=?',[userId]);
- }else if(candidate.state==='active_staff'){
-  const [existing]=await q("SELECT u.id FROM users u JOIN user_profiles p ON p.auth_user_id=u.id WHERE u.email=? AND u.is_active=1 AND p.employee_id=? AND p.role_id=? AND p.status='active' AND p.branch_id=? FOR UPDATE",[candidate.alias,employeeId,role,employee.branch_id]);
+ }else if(['active_staff','active_operational'].includes(candidate.state)){
+  const [existing]=await q("SELECT u.id FROM users u JOIN user_profiles p ON p.auth_user_id=u.id WHERE u.email=? AND u.is_active=1 AND p.employee_id=? AND p.role_id IN ("+(candidate.state==='active_staff'?'?':operational.map(()=>'?').join(','))+") AND p.status='active' AND p.branch_id=? FOR UPDATE",[candidate.alias,employeeId,...(candidate.state==='active_staff'?[role]:operational),employee.branch_id]);
   fail(existing,'Account changed; review before resetting',409);userId=existing.id;
   await q('UPDATE users SET password_hash=? WHERE id=?',[hash,userId]);
  }else{
@@ -68,15 +75,15 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false)
   await q('INSERT INTO user_profiles (id,auth_user_id,email,full_name,status,role_id,employee_id,branch_id) VALUES (?,?,?,?,?,?,?,?)',[randomUUID(),userId,candidate.alias,employee.full_name,'active',role,employeeId,employee.branch_id]);
  }
  await q('DELETE FROM erp_v2_sessions WHERE user_id=?',[userId]);
- await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'staff_login_issued','employees',employeeId,candidate.state==='active_staff'?'Staff-only login password reset; sessions revoked':'Staff-only login enabled; assigned password issued']);
+ await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'staff_login_issued','employees',employeeId,['active_staff','active_operational'].includes(candidate.state)?'Employee login password reset; sessions revoked':'Staff-only login enabled; assigned password issued']);
  return {employee:employee.full_name,alias:candidate.alias,password};
 }
 // Shared, narrowly scoped lookup for initial sign-in and one-time activation.
 async function pendingRow(q,email,lock=false){
- const [row]=await q("SELECT a.user_id,a.employee_id,a.code_hash,a.expires_at,u.is_active,u.password_hash,u.full_name,u.email,p.email AS profile_email,p.role_id,p.status,p.branch_id,e.status AS employment,e.branch_id AS employee_branch,b.status AS branch_status,r.name AS role_name FROM staff_activation a JOIN users u ON u.id=a.user_id JOIN user_profiles p ON p.auth_user_id=u.id AND p.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.deleted_at IS NULL JOIN branches b ON b.id=e.branch_id JOIN roles r ON r.id=p.role_id WHERE u.email=?"+(lock?' FOR UPDATE':''),[email.trim().toLowerCase()]);
+ const [row]=await q("SELECT a.user_id,a.employee_id,a.code_hash,a.expires_at,u.is_active,u.password_hash,u.full_name,u.email,p.email AS profile_email,p.role_id,p.status,p.branch_id,e.status AS employment,e.branch_id AS employee_branch,b.status AS branch_status,r.name AS role_name,(SELECT COUNT(*) FROM erp_profile_roles ep WHERE ep.profile_id=p.id) AS extra_count FROM staff_activation a JOIN users u ON u.id=a.user_id JOIN user_profiles p ON p.auth_user_id=u.id AND p.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.deleted_at IS NULL JOIN branches b ON b.id=e.branch_id JOIN roles r ON r.id=p.role_id WHERE u.email=?"+(lock?' FOR UPDATE':''),[email.trim().toLowerCase()]);
  return row;
 }
-const eligible=r=>!!(r&&!Number(r.is_active)&&r.status==='suspended'&&r.role_id===role&&r.role_name==='Staff Self Service'&&r.employment==='active'&&r.branch_status==='active'&&r.branch_id===r.employee_branch&&normal(r.email)===normal(r.profile_email));
+const eligible=r=>!!(r&&!Number(r.extra_count)&&!Number(r.is_active)&&r.status==='suspended'&&r.role_id===role&&r.role_name==='Staff Self Service'&&r.employment==='active'&&r.branch_status==='active'&&r.branch_id===r.employee_branch&&normal(r.email)===normal(r.profile_email));
 // Convert previous, valid, locked invitations into usable accounts without
 // reading or regenerating any plaintext. Bcrypt wraps the existing high-entropy
 // SHA-256 digest; normal login verifies and upgrades it to ordinary bcrypt.

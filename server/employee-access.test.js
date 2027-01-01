@@ -13,14 +13,11 @@ function fixture(){
  const call=(user,body)=>handle(q,{profile:{status:'active'},userId:user,...users[user]},body);
  return {call,db};
 }
-test('owner can link existing account without changing password, role, branch; audit recorded',async()=>{
- const {call,db}=fixture();await call('owner',{action:'link',account:'p1',employee:'e1'});
- const p=db.prepare('SELECT employee_id,role_id,branch_id FROM user_profiles WHERE id=?').get('p1');assert.equal(p.employee_id,'e1');assert.equal(p.role_id,'s');assert.equal(p.branch_id,'A');
- assert.equal(db.prepare('SELECT COUNT(*) AS n FROM activity_logs').get().n,1);
- const list=await call('admin',{action:'list'});assert.equal(list.accounts.some(p=>p.role==='Owner'),false);assert.equal(list.employees.find(e=>e.id==='e1').linked,true);
-});
-test('reject unauthorized, cross-branch, inactive, suspended, privileged and duplicate links',async()=>{
- const {call}=fixture();const b={action:'link',account:'p1',employee:'e1'};
- await assert.rejects(call('manager',b));await assert.rejects(call('inactive',b));await assert.rejects(call('admin',{...b,employee:'e3'}));await assert.rejects(call('owner',{...b,employee:'e4'}));await assert.rejects(call('owner',{...b,account:'p5'}));await assert.rejects(call('admin',{...b,account:'p3'}));
- await call('admin',b);await assert.rejects(call('owner',{...b,account:'p2'}));await assert.rejects(call('owner',{...b,employee:'e2'}));
+test('legacy manual link action is retired while existing records remain unchanged',async()=>{
+ const {call,db}=fixture();
+ await assert.rejects(call('owner',{action:'link',account:'p1',employee:'e1'}),/retired/);
+ await assert.rejects(call('admin',{action:'link',account:'p1',employee:'e1'}),/retired/);
+ assert.equal(db.prepare("SELECT employee_id FROM user_profiles WHERE id='p1'").get().employee_id,null);
+ const list=await call('admin',{action:'list'});assert.equal(list.accounts.some(p=>p.role==='Owner'),false);
+ await assert.rejects(call('manager',{action:'list'}));await assert.rejects(call('inactive',{action:'list'}));
 });

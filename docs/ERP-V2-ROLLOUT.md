@@ -53,3 +53,10 @@ Start the existing Express service with staging configuration; open /v2/ on that
 
 ## Architecture review
 The current code is a transitional architecture, not two separate ERP systems: React handles V2 UI, Express owns shared authentication, authorization and transaction validation, MariaDB remains the data source, and the LAN connector synchronizes K40 punches over HTTPS. Legacy HTML desks coexist until their operations are replaced by native React routes. The central server still contains legacy generic CRUD/route code, making authorization regression tests and gradual modularization important. Avoid rebuilding the database or switching device protocols. Next work: migrate remaining desk forms and role routes, contract-test native clients, document authorized payroll and accounting reconciliation, backup/restore, and pilot real workflow with each role. No e-mail mailbox, billing, or production payment transfer is part of this release.
+
+
+### Unified employee directory and access control
+
+Use Employees → Access control, or the Access tab in an employee profile. Create the login directly for an identified active employee; reset a selected ordinary employee login if needed. No existing-account linking form remains. The older Team Access and employee-access.html locations forward to the unified page. Showroom sign-in links to the ERP staff sign-in at /v2/login.
+
+Owner/Admin can select multiple operational roles using checkboxes. Branch Manager takes primary-role precedence, followed by Accountant, Sales Executive, Service Advisor, and Purchasing; additional roles contribute their allowed permissions. Staff Self Service and Admin must be assigned alone. Only the Owner can grant or edit Admin; Owner accounts and the acting account cannot be edited using this screen. Branch scope is unchanged, role changes are audited, and existing V2 sessions are revoked. Existing roles and passwords are not changed by deploying this feature. Review role combinations before granting them; legacy modules still use primary-role checks for certain actions.

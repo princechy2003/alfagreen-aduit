@@ -16,7 +16,7 @@ capture = []
 errors = []
 demo = {'user':user, 'profile':profile}
 staffs=[employee.copy()]
-state = dict(role='Owner',provisioned=False)
+state = dict(role='Owner',provisioned=False,roles=['staff_self'])
 temp_code='abcdefghijklmnopqrstuvwx'
 totals=dict(days=1,complete=1,review=0,raw=2,repeats=0,net_minutes=510,net_days=1,late_minutes=0)
 att=dict(today='2026-12-31',manager=True,controls=True,heartbeat=dict(state='online',seen='2026-12-31T03:00:00Z'),rows=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',pin='2',date='2026-12-31',in_at='2026-12-31T08:00:00',out_at='2026-12-31T17:30:00',status='complete',net_minutes=510,late_minutes=0,repeats=0)],totals=totals,byEmployee=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',**totals)],byMonth=[dict(month='2026-12',**totals)],unmapped=[],mappings=[dict(pin='2',employee='demo-e1',first_day='2026-12-31')],employees=[employee],pinOptions=[],rules=[dict(first_day='2026-12-31',start_at='08:00',end_at='17:30',grace=75,break_minutes=60,repeat_seconds=60,weekdays='012345')])
@@ -42,6 +42,12 @@ def handler(route):
             state['provisioned']=True
             data={'issued':[issued]} if body.get('employees') else issued
         else:data={'rows':[{'id':'demo-e1','full_name':'Example Employee','employee_code':'DEMO-001','alias':'example.employee@gmail.com','state':'active_staff' if state['provisioned'] else 'ready'}]}
+    elif p=='/api/v2/employee-roles':
+        choices=[dict(id='staff_self',name='Staff Self Service'),dict(id='accountant',name='Accountant'),dict(id='sales_exec',name='Sales Executive')]
+        if req.method=='POST':
+            state['roles']=body['roles']
+            data={'ok':True,'roles':state['roles']}
+        else:data={'roles':choices,'accounts':[dict(employee='demo-e1',roleIds=state['roles'],roles=[x['name'] for x in choices if x['id'] in state['roles']],canEdit=True,status='active')] if state['provisioned'] else []}
     elif p=='/api/v2/staff-password':data={'ok':True}
     elif p.startswith('/api/v2/staff/'):
         if req.method=='POST':data={'ok':True}
@@ -104,7 +110,7 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Save employee').click()
     page.get_by_role('tab',name='Employment').click()
     expect(page.get_by_text('Updated role',exact=True)).to_be_visible()
-    for link,heading in [('Work & leave','Tasks and submitted work'),('Team access','Link existing account'),('Importer shipments','New shipment'),('Inventory & transfers','Vehicles'),('Independent dealers','Dealer directory'),('Finance & collections','Internal receipts')]:
+    for link,heading in [('Work & leave','Tasks and submitted work'),('Importer shipments','New shipment'),('Inventory & transfers','Vehicles'),('Independent dealers','Dealer directory'),('Finance & collections','Internal receipts')]:
         page.get_by_role('link',name=link,exact=True).click()
         expect(page.get_by_role('heading',name=heading,exact=True)).to_be_visible()
     page.goto(origin+'/v2/employees/demo-e1')
@@ -137,6 +143,17 @@ with sync_playwright() as pw:
     expect(adminpage.get_by_label('Assigned password for Example Employee')).to_have_value(temp_code)
     assert sum(p=='/api/v2/staff-provision' and b.get('employee')=='demo-e1' for p,b in capture)==2
     adminpage.get_by_role('button',name='Hide passwords').click()
+    adminpage.get_by_role('button',name='Edit roles').click()
+    adminpage.get_by_role('checkbox',name='Accountant').check()
+    adminpage.get_by_role('checkbox',name='Sales Executive').check()
+    expect(adminpage.get_by_role('checkbox',name='Staff Self Service')).not_to_be_checked()
+    adminpage.get_by_role('button',name='Save roles').click()
+    expect(adminpage.get_by_text('Accountant',exact=True)).to_be_visible()
+    assert any(p=='/api/v2/employee-roles' and set(b['roles'])=={'accountant','sales_exec'} for p,b in capture)
+    adminpage.goto(origin+'/v2/team-access')
+    expect(adminpage.get_by_role('tab',name='Access control')).to_have_attribute('aria-selected','true')
+    expect(adminpage.get_by_text('Link existing account',exact=True)).to_have_count(0)
+    assert adminpage.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Unified mobile access overflow'
     adminctx.close()
     # A new scoped staff session cannot navigate to owner-only dealer views.
     demo['profile']={**profile,'role':{'name':'Staff Self Service'},'role_id':'staff_self','employee_id':'demo-e1','permissions':[]}

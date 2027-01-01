@@ -27,7 +27,7 @@
  <label>Work email<input type="email" id="authEmail" name="email" placeholder="you@company.com" required autocomplete="username"></label>
  <div><label for="authPassword">Password</label><span class="password"><input type="password" id="authPassword" name="password" placeholder="Enter your password" required minlength="6" autocomplete="current-password"><button class="reveal" type="button" aria-label="Show password">Show</button></span></div>
  <a id="forgotPwLink" href="#">Forgot password?</a><button id="authSubmit" type="submit">Sign in</button>
- </form><div class="alternate"><span>Independent dealer?</span><a href="/dealers.html">Dealer sign in →</a></div></div></div></div><!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
+ </form><div class="alternate"><span>Employee account?</span><a href="/v2/login">Staff sign in →</a></div><div class="alternate"><span>Independent dealer?</span><a href="/dealers.html">Dealer sign in →</a></div></div></div></div><!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
 <div class="shell is-hidden" id="shell">
 
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -497,7 +497,7 @@
           <div><h2>Employees</h2><p>Team records, roles and access.</p></div>
           <div class="button-row">
             <button class="btn-export" id="btnExportEmployees"><span data-lucide="download"></span> Export CSV</button>
-            <a class="btn btn-outline" href="/employee-access.html">Link employee to login</a>
+            <a class="btn btn-outline" href="/v2/employees?tab=access">Manage employee access</a>
             <button class="btn btn-green" id="btnNewEmployee"><span data-lucide="plus"></span> New employee</button>
           </div>
         </div>

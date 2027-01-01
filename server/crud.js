@@ -505,6 +505,7 @@ function isSelfProfileSelect(req, filters) {
 async function validateProfileWrite(req, payload, isInsert, filters) {
   const access = req.access;
   if (!access) return;
+  if (!isInsert && (hasOwn(payload,'role_id')||hasOwn(payload,'employee_id')))throw new HttpError(403,'Manage actual employee roles in the V2 Employees workspace');
 
   if (hasOwn(payload, 'role_id') && payload.role_id) {
     const roles = await query('SELECT name FROM roles WHERE id = ? LIMIT 1', [payload.role_id]);

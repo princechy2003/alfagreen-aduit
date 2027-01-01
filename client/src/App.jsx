@@ -9,7 +9,7 @@ import {canOpen} from './navigation.js';
 import {MyStaffProfile} from './features/StaffPrivate';
 import {People,EmployeeProfile} from './features/People';
 import {Attendance} from './features/Attendance';
-import {WorkPage,TeamAccess} from './features/Work';
+import {WorkPage} from './features/Work';
 import {Dashboard,StockPage,DealersPage,FinancePage} from './features/Operations';
 import {ImportsPage} from './features/Imports';
 function Landing(){const {profile}=useAuth();return canOpen(profile,'head')?<Dashboard/>:<Navigate to='/my-profile' replace/>}
@@ -22,7 +22,7 @@ export default function App(){
   <Route path="my-profile" element={<MyStaffProfile/>}/>
   <Route path="attendance" element={<Guard access="head"><Attendance/></Guard>}/>
   <Route path="work" element={<WorkPage/>}/>
-  <Route path="team-access" element={<Guard access="admin"><TeamAccess/></Guard>}/>
+  <Route path="team-access" element={<Guard access="admin"><Navigate to="/employees?tab=access" replace/></Guard>}/>
   <Route path="imports" element={<Guard access="owner"><ImportsPage/></Guard>}/>
   <Route path="inventory" element={<Guard access="stock"><StockPage/></Guard>}/>
   <Route path="dealers" element={<Guard access="owner"><DealersPage/></Guard>}/>

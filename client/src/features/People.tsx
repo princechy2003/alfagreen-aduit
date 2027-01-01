@@ -1,5 +1,5 @@
 import {useState,type FormEvent} from 'react';
-import {Link,useNavigate,useParams} from 'react-router-dom';
+import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useAuth} from '../auth/AuthContext.jsx';
 import {PrivateStaffPanel,StaffProvision} from './StaffPrivate';
 import {api} from '../api.js';
@@ -33,10 +33,13 @@ function Editor({employee,branches,onSaved,onCancel}:{employee?:Employee,branche
 export function People(){
  const [search,setSearch]=useState(''),[status,setStatus]=useState(''),[branch,setBranch]=useState(''),[page,setPage]=useState(1),[adding,setAdding]=useState(false);
  const [importing,setImporting]=useState(false);
+ const [params,setParams]=useSearchParams();const accessTab=params.get('tab')==='access';
  const navigate=useNavigate();
  const result=useResource<Directory>('/api/v2/employees?'+param({search,status,branch,page}));
  const data=result.data;
- return <Page title="Employees" subtitle="Staff directory, employment details and ERP access." actions={data?.canEdit&&<><button className="btn btn-outline" onClick={()=>setImporting(b=>!b)}>Import preview</button><button className="btn btn-primary" onClick={()=>setAdding(b=>!b)}>+ Add employee</button></>}>
+ return <Page title="Employees" subtitle="Staff directory, employment details, logins and assigned access roles." actions={data?.canEdit&&!accessTab&&<><button className="btn btn-outline" onClick={()=>setImporting(b=>!b)}>Import preview</button><button className="btn btn-primary" onClick={()=>setAdding(b=>!b)}>+ Add employee</button></>}>
+  {data?.canEdit&&<div className="tabs" role="tablist"><button role="tab" aria-selected={!accessTab} className={!accessTab?'selected':''} onClick={()=>setParams({})}>Employee directory</button><button role="tab" aria-selected={accessTab} className={accessTab?'selected':''} onClick={()=>setParams({tab:'access'})}>Access control</button></div>}
+  {accessTab&&data?.canEdit?<StaffProvision/>:<>
   <div className="filter-bar">
    <input aria-label="Search employees" placeholder="Search name, code, department…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
    <select aria-label="Employee status" value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="resigned">Resigned</option></select>
@@ -51,6 +54,7 @@ export function People(){
     <div className="pager"><span>Page {page} of {Math.max(1,Math.ceil(data.total/25))}</span><button className="btn btn-outline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous</button><button className="btn btn-outline" disabled={page*25>=data.total} onClick={()=>setPage(p=>p+1)}>Next</button></div>
    </section>
   </>}
+  </>}
  </Page>;
 }
 function ImportPreview(){
@@ -64,12 +68,12 @@ function ImportPreview(){
  </section>;
 }
 export function EmployeeProfile({own=false}:{own?:boolean}){
- const {id}=useParams(),{profile}=useAuth(),navigate=useNavigate();
+ const {id}=useParams(),{profile}=useAuth();
  const key=own?profile?.employee_id:id;
- if(!key)return <Page title="My staff profile"><Banner>Your account has no employee link. Ask the owner or admin to link your existing account.</Banner></Page>;
- return <EmployeeDetail key={key} id={key} onNavigate={navigate}/>;
+ if(!key)return <Page title="My staff profile"><Banner>Your account has no employee link. Ask the owner or admin to review your employee record.</Banner></Page>;
+ return <EmployeeDetail key={key} id={key}/>;
 }
-function EmployeeDetail({id,onNavigate}:{id:string,onNavigate:(path:string)=>void}){
+function EmployeeDetail({id}:{id:string}){
  const result=useResource<Detail>('/api/v2/employees/'+encodeURIComponent(id));
  const [tab,setTab]=useState('Overview'),[editing,setEditing]=useState(false);
  const data=result.data,e=data?.employee;
@@ -83,8 +87,8 @@ function EmployeeDetail({id,onNavigate}:{id:string,onNavigate:(path:string)=>voi
    {tab==='Employment'&&<section className="card"><h2>Employment details</h2><dl className="detail-grid"><div><dt>Department</dt><dd>{e.department||'Not configured'}</dd></div><div><dt>Designation</dt><dd>{e.designation||'Not configured'}</dd></div><div><dt>Joining date</dt><dd>{e.joining_date||'Not configured'}</dd></div><div><dt>Employment status</dt><dd><Badge value={e.status}/></dd></div><div><dt>Branch</dt><dd>{e.branch_name||e.branch_id}</dd></div></dl><Banner>Private identity documents and effective-dated branch reassignment remain deferred. Salary is managed separately. Existing records are unchanged.</Banner></section>}
    {tab==='Attendance'&&<section className="card"><h2>Fingerprint mapping</h2><Table headers={['Device PIN','Effective from']} rows={data.mappings.map(m=>[m.pin,m.first_day])} empty={data.mappingAvailable===false?"Device mapping service not initialized":"No fingerprint mapping"}/><div className="button-row"><Link className="btn btn-primary" to={'/attendance?employee='+encodeURIComponent(e.id)}>View attendance report</Link></div></section>}
    {tab==='Salary'&&data.canEdit&&<PrivateStaffPanel key={e.id} employee={e.id}/>}
-   {tab==='Work & leave'&&<section className="card"><h2>Work and leave</h2><p>{data.account?'Tasks and leave use the existing linked ERP login.':'Link an existing account before assigning work through the authenticated staff workflow.'}</p><Link className="btn btn-outline" to="/work">Open work and leave</Link></section>}
-   {tab==='Access'&&<><section className="card"><h2>Account linkage</h2><dl className="detail-grid"><div><dt>Login</dt><dd>{data.account?'Linked':'Not linked'}</dd></div><div><dt>Role</dt><dd>{data.account?.role||'—'}</dd></div><div><dt>Account status</dt><dd>{data.account?<Badge value={data.account.status}/>:'—'}</dd></div></dl>{data.canEdit&&<button className="btn btn-primary" onClick={()=>onNavigate('/team-access?employee='+encodeURIComponent(id))}>Link existing account</button>}</section>{data.canEdit&&<StaffProvision employee={id} onChanged={result.reload}/>}</>}
+   {tab==='Work & leave'&&<section className="card"><h2>Work and leave</h2><p>{data.account?'Tasks and leave use the existing linked ERP login.':'Create an employee login before assigning work through the authenticated staff workflow.'}</p><Link className="btn btn-outline" to="/work">Open work and leave</Link></section>}
+   {tab==='Access'&&<><section className="card"><h2>Employee account</h2><dl className="detail-grid"><div><dt>Login</dt><dd>{data.account?'Linked':'Not linked'}</dd></div><div><dt>Role</dt><dd>{data.account?.role||'—'}</dd></div><div><dt>Account status</dt><dd>{data.account?<Badge value={data.account.status}/>:'—'}</dd></div></dl></section>{data.canEdit&&<StaffProvision employee={id} onChanged={result.reload}/>}</>}
   </>}
  </Page>;
 }

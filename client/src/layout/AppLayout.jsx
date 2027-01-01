@@ -54,7 +54,7 @@ export default function AppLayout() {
 
         <div className="sidebar-user">
           <strong>{displayName}</strong>
-          <span className="role-badge">{(roleName || "No role").toUpperCase()}</span>
+          <span className="role-badge">{(profile?.roles?.map(r=>r.name).join(" · ") || roleName || "No role").toUpperCase()}</span>
           <small>{branchLabel}</small>
         </div>
 

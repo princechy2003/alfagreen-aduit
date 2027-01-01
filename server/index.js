@@ -65,7 +65,8 @@ app.get('/api/health', async (req,res) => {
     await query('SELECT f.entry_id FROM finance_receipts f JOIN finance_requests r ON r.id=f.request_id JOIN finance_days d ON d.branch_id=r.branch_id LIMIT 0');
     await query('SELECT v.id FROM vehicles v JOIN import_units i ON i.vehicle_id=v.id JOIN dealer_units d ON d.vehicle_id=v.id LIMIT 0');
     await query('SELECT user_id,employee_id,code_hash,expires_at FROM staff_activation LIMIT 0');
-    res.json({ok:true,release:'operations-3',staffOnboarding:3});
+    await query('SELECT profile_id,role_id FROM erp_profile_roles LIMIT 0');
+    res.json({ok:true,release:'operations-3',staffOnboarding:3,employeeRoles:1});
   } catch { res.status(503).json({ok:false,stage:'database'}); }
 });
 
@@ -209,6 +210,7 @@ require('./dealer-routes')(app);
 require('./finance').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./workforce').mount(app,authenticate,requireActiveAccess,query);
 require('./employee-access').mount(app,authenticate,requireActiveAccess,require('./db').pool);
+require('./employee-roles').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./v2-people').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./v2-operations').mount(app,authenticate,requireActiveAccess,require('./db').pool);
 require('./staff-private').mount(app,authenticate,requireActiveAccess,require('./db').pool);
