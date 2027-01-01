@@ -143,6 +143,12 @@ with sync_playwright() as pw:
     expect(adminpage.get_by_label('Assigned password for Example Employee')).to_have_value(temp_code)
     assert sum(p=='/api/v2/staff-provision' and b.get('employee')=='demo-e1' for p,b in capture)==2
     adminpage.get_by_role('button',name='Hide passwords').click()
+    adminpage.goto(origin+'/v2/employees?tab=access')
+    adminpage.get_by_role('checkbox',name='Select Example Employee for password reset').check()
+    adminpage.get_by_role('button',name='Reset 1 selected passwords').click()
+    expect(adminpage.get_by_label('Assigned password for Example Employee')).to_have_value(temp_code)
+    assert any(p=='/api/v2/staff-provision' and b.get('employees')==['demo-e1'] and b.get('reset') for p,b in capture)
+    adminpage.get_by_role('button',name='Hide passwords').click()
     adminpage.get_by_role('button',name='Edit roles').click()
     adminpage.get_by_role('checkbox',name='Accountant').check()
     adminpage.get_by_role('checkbox',name='Sales Executive').check()

@@ -31,10 +31,17 @@ async function plan(q,a,now=Date.now()){
    const visible=a.isOwner||(!['Owner','Admin'].includes(link.role_name)&&!['owner','admin'].includes(link.role_id));
    const extras=supplemental.filter(r=>r.profile_id===link.id);
    const effective=[link.role_id,...extras.map(x=>x.role_id)];
-   const activeOperational=!!(u&&Number(u.is_active)&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation&&effective.every(id=>operational.includes(id))&&primaryFor(effective)===link.role_id&&link.role_name&&!['Owner','Admin','Staff Self Service'].includes(link.role_name)&&extras.every(x=>x.name&&!['Owner','Admin','Staff Self Service'].includes(x.name)));
-   const activeStaff=!!(!extras.length&&u&&Number(u.is_active)&&link.role_id===role&&link.role_name==='Staff Self Service'&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation);
-   const pending=!!(!extras.length&&activation&&u&&!Number(u.is_active)&&link.role_id===role&&link.status==='suspended'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email));
-   return {...e,alias:visible?link.email:null,state:e.status!=='active'?'inactive':pending?'pending_activation':activeStaff?'active_staff':activeOperational?'active_operational':activation?'linked_review':'already_linked',...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
+   const uniqueLink=profiles.filter(p=>p.employee_id===e.id).length===1;
+   const activeOperational=!!(uniqueLink&&u&&Number(u.is_active)&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation&&effective.every(id=>operational.includes(id))&&primaryFor(effective)===link.role_id&&link.role_name&&!['Owner','Admin','Staff Self Service'].includes(link.role_name)&&extras.every(x=>x.name&&!['Owner','Admin','Staff Self Service'].includes(x.name)));
+   const activeStaff=!!(uniqueLink&&!extras.length&&u&&Number(u.is_active)&&link.role_id===role&&link.role_name==='Staff Self Service'&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation);
+   // A prepared profile may have been marked Active independently of users.is_active.
+   // The invitation and identity, branch, role, and unique link must still match.
+   const prepared=!!(uniqueLink&&!extras.length&&activation&&u&&link.role_id===role&&link.role_name==='Staff Self Service'&&['active','suspended'].includes(link.status)&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&known(e.full_name)&&known(u.full_name));
+   const pending=prepared&&!Number(u.is_active);
+   const recovery=prepared&&!!Number(u.is_active);
+   const state=e.status!=='active'?'inactive':pending?'pending_activation':recovery?'recovery_required':activeStaff?'active_staff':activeOperational?'active_operational':activation?'linked_review':'already_linked';
+   const reason=!activation?undefined:pending?'Prepared login is still disabled; it can be enabled.':recovery?'Unresolved setup record on an enabled login. Explicit password reset required.':!uniqueLink?'Duplicate employee account links.':!u?'Missing login record.':link.role_id!==role?'Role changed after preparation; review separately.':link.branch_id!==e.branch_id?'Employee and login branches do not match.':normal(u.email)!==normal(link.email)?'Login and profile email do not match.':'Identity or role configuration requires review.';
+   return {...e,alias:visible?link.email:null,state,...(visible&&reason?{reason}:{}),...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
   }
   if(e.status!=='active')return {...e,alias:null,state:'inactive'};
   if(!known(e.full_name)||!proposed)return {...e,alias:null,state:'identity_review'};
@@ -44,12 +51,13 @@ async function plan(q,a,now=Date.now()){
  });
  return {rows};
 }
-async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false){
+async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false,ordinaryOnly=false){
  authorized(a);fail(typeof employeeId==='string'&&employeeId.length<=128,'Invalid employee',400);
  const [employee]=await q("SELECT id,employee_code,full_name,branch_id,status FROM employees WHERE id=? AND deleted_at IS NULL FOR UPDATE",[employeeId]);
  fail(employee?.status==='active'&&employee.branch_id,'Active staff and branch required',400);
  const candidate=(await plan(q,a,now)).rows.find(r=>r.id===employeeId);
- fail(candidate && (['ready','pending_activation'].includes(candidate.state)||reset===true&&['active_staff','active_operational'].includes(candidate.state)),'Existing account or identity requires review',409);
+ if(ordinaryOnly)fail(candidate&&['active_staff','pending_activation','recovery_required'].includes(candidate.state),'Only selected ordinary staff logins can be reset in bulk',409);
+ fail(candidate && (['ready','pending_activation'].includes(candidate.state)||reset===true&&['active_staff','active_operational','recovery_required'].includes(candidate.state)),'Existing account or identity requires review',409);
  if(candidate.state!=='active_operational'){
  const [existingRole]=await q('SELECT id,name FROM roles WHERE id=? FOR UPDATE',[role]);
  if(!existingRole){fail(candidate.state==='ready','Staff role missing; review configuration',409);await q('INSERT INTO roles (id,name,description) VALUES (?,?,?)',[role,'Staff Self Service','Own profile, attendance, salary, tasks and leave only']);}
@@ -58,9 +66,9 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false)
  }
  const password=temporaryPassword(),hash=await hashPassword(password);
  let userId;
- if(candidate.state==='pending_activation'){
+ if(['pending_activation','recovery_required'].includes(candidate.state)){
   const existing=await pendingRow(q,candidate.alias,true);
-  fail(eligible(existing)&&existing.employee_id===employeeId,'Only a correctly linked staff account can be enabled',409);
+  fail(recoverable(existing)&&existing.employee_id===employeeId&&(candidate.state==='recovery_required'?!!Number(existing.is_active):!Number(existing.is_active)),'Only a correctly linked staff account can be enabled',409);
   userId=existing.user_id;
   await q('UPDATE users SET password_hash=?,is_active=1 WHERE id=?',[hash,userId]);
   await q("UPDATE user_profiles SET status='active' WHERE auth_user_id=? AND employee_id=?",[userId,employeeId]);
@@ -75,15 +83,17 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false)
   await q('INSERT INTO user_profiles (id,auth_user_id,email,full_name,status,role_id,employee_id,branch_id) VALUES (?,?,?,?,?,?,?,?)',[randomUUID(),userId,candidate.alias,employee.full_name,'active',role,employeeId,employee.branch_id]);
  }
  await q('DELETE FROM erp_v2_sessions WHERE user_id=?',[userId]);
- await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'staff_login_issued','employees',employeeId,['active_staff','active_operational'].includes(candidate.state)?'Employee login password reset; sessions revoked':'Staff-only login enabled; assigned password issued']);
+ await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'staff_login_issued','employees',employeeId,['active_staff','active_operational','recovery_required'].includes(candidate.state)?'Employee login password reset; sessions revoked':'Staff-only login enabled; assigned password issued']);
  return {employee:employee.full_name,alias:candidate.alias,password};
 }
 // Shared, narrowly scoped lookup for initial sign-in and one-time activation.
 async function pendingRow(q,email,lock=false){
- const [row]=await q("SELECT a.user_id,a.employee_id,a.code_hash,a.expires_at,u.is_active,u.password_hash,u.full_name,u.email,p.email AS profile_email,p.role_id,p.status,p.branch_id,e.status AS employment,e.branch_id AS employee_branch,b.status AS branch_status,r.name AS role_name,(SELECT COUNT(*) FROM erp_profile_roles ep WHERE ep.profile_id=p.id) AS extra_count FROM staff_activation a JOIN users u ON u.id=a.user_id JOIN user_profiles p ON p.auth_user_id=u.id AND p.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.deleted_at IS NULL JOIN branches b ON b.id=e.branch_id JOIN roles r ON r.id=p.role_id WHERE u.email=?"+(lock?' FOR UPDATE':''),[email.trim().toLowerCase()]);
+ const [row]=await q("SELECT a.user_id,a.employee_id,a.code_hash,a.expires_at,u.is_active,u.password_hash,u.full_name,u.email,p.email AS profile_email,p.role_id,p.status,p.branch_id,e.status AS employment,e.branch_id AS employee_branch,b.status AS branch_status,r.name AS role_name,(SELECT COUNT(*) FROM erp_profile_roles ep WHERE ep.profile_id=p.id) AS extra_count,(SELECT COUNT(*) FROM user_profiles ep WHERE ep.employee_id=a.employee_id) AS profile_count,e.full_name AS employee_name FROM staff_activation a JOIN users u ON u.id=a.user_id JOIN user_profiles p ON p.auth_user_id=u.id AND p.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.deleted_at IS NULL JOIN branches b ON b.id=e.branch_id JOIN roles r ON r.id=p.role_id WHERE u.email=?"+(lock?' FOR UPDATE':''),[email.trim().toLowerCase()]);
  return row;
 }
-const eligible=r=>!!(r&&!Number(r.extra_count)&&!Number(r.is_active)&&r.status==='suspended'&&r.role_id===role&&r.role_name==='Staff Self Service'&&r.employment==='active'&&r.branch_status==='active'&&r.branch_id===r.employee_branch&&normal(r.email)===normal(r.profile_email));
+const recoverable=r=>!!(r&&Number(r.profile_count)===1&&!Number(r.extra_count)&&['active','suspended'].includes(r.status)&&r.role_id===role&&r.role_name==='Staff Self Service'&&r.employment==='active'&&r.branch_status==='active'&&r.branch_id===r.employee_branch&&normal(r.email)===normal(r.profile_email)&&known(r.employee_name)&&known(r.full_name));
+// Never automatically replace a password on a user that is already enabled.
+const eligible=r=>recoverable(r)&&!Number(r.is_active);
 // Convert previous, valid, locked invitations into usable accounts without
 // reading or regenerating any plaintext. Bcrypt wraps the existing high-entropy
 // SHA-256 digest; normal login verifies and upgrades it to ordinary bcrypt.
@@ -100,6 +110,7 @@ async function enablePrepared(q,hashPassword,now=Date.now()){
   await q('UPDATE users SET password_hash=?,is_active=1 WHERE id=?',[hash,row.user_id]);
   await q("UPDATE user_profiles SET status='active' WHERE auth_user_id=? AND employee_id=?",[row.user_id,row.employee_id]);
   await q('DELETE FROM staff_activation WHERE user_id=?',[row.user_id]);
+  await q('DELETE FROM erp_v2_sessions WHERE user_id=?',[row.user_id]);
   await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),null,null,'staff_login_enabled','employees',row.employee_id,'Prepared staff login enabled; assigned password retained']);
   enabled++;
  }
@@ -132,7 +143,7 @@ function mount(app,auth,active,pool,hashPassword,verifyPassword){
  };
  const v2=(req,res,next)=>req.v2Session?next():res.status(401).json({error:'Sign in using the V2 portal'});
  app.get('/api/v2/staff-provision',auth,active,v2,route((q,r)=>plan(q,r.access),false));
- app.post('/api/v2/staff-provision',auth,active,v2,route(async(q,r)=>{if(Array.isArray(r.body.employees)){authorized(r.access);const ids=[...new Set(r.body.employees)];fail(ids.length>=1&&ids.length<=50&&ids.every(x=>typeof x==='string'&&x.length<=128),'Select 1–50 employees',400);const issued=[];for(const id of ids.sort())issued.push(await provision(q,r.access,id,hashPassword));return {issued};}return provision(q,r.access,r.body.employee,hashPassword,Date.now(),r.body.reset===true);},true));
+ app.post('/api/v2/staff-provision',auth,active,v2,route(async(q,r)=>{if(Array.isArray(r.body.employees)){authorized(r.access);const ids=[...new Set(r.body.employees)];fail(ids.length>=1&&ids.length<=50&&ids.every(x=>typeof x==='string'&&x.length<=128),'Select 1–50 employees',400);const issued=[];const reset=r.body.reset===true;for(const id of ids.sort())issued.push(await provision(q,r.access,id,hashPassword,Date.now(),reset,reset));return {issued};}return provision(q,r.access,r.body.employee,hashPassword,Date.now(),r.body.reset===true);},true));
  app.post('/api/v2/staff-password',auth,active,v2,(req,res,next)=>{
   if(!limiter.attempt(req.ip||'unknown',req.access.email||'invalid'))return res.status(429).json({error:'Too many password-change attempts. Try again later.'});next();
  },route((q,r)=>changeOwnPassword(q,r.access,r.body,hashPassword,verifyPassword),true));

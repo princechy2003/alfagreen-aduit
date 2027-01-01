@@ -66,7 +66,7 @@ app.get('/api/health', async (req,res) => {
     await query('SELECT v.id FROM vehicles v JOIN import_units i ON i.vehicle_id=v.id JOIN dealer_units d ON d.vehicle_id=v.id LIMIT 0');
     await query('SELECT user_id,employee_id,code_hash,expires_at FROM staff_activation LIMIT 0');
     await query('SELECT profile_id,role_id FROM erp_profile_roles LIMIT 0');
-    res.json({ok:true,release:'operations-3',staffOnboarding:3,employeeRoles:1});
+    res.json({ok:true,release:'operations-3',staffOnboarding:4,employeeRoles:1});
   } catch { res.status(503).json({ok:false,stage:'database'}); }
 });
 
