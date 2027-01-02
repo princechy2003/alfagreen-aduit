@@ -1,4 +1,5 @@
 const { query } = require('./db');
+const {operational,primaryFor}=require('./employee-roles');
 
 async function loadUserAccess(user) {
   let rows = await query(
@@ -38,6 +39,7 @@ async function loadUserAccess(user) {
     profile,
     roleId: profile?.role_id || null,
     roleName: profile?.role_name || null,
+    roles: profile?.role_id ? [{id:profile.role_id,name:profile.role_name}] : [],
     isOwner: profile?.role_name === 'Owner',
     permissions: new Set(),
     branchId: null,
@@ -47,23 +49,37 @@ async function loadUserAccess(user) {
 
   if (!profile) return access;
 
-  if (profile.role_id) {
-    const perms = await query(
-      `SELECT p.\`key\`
-         FROM role_permissions rp
-         JOIN permissions p ON p.id = rp.permission_id
-        WHERE rp.role_id = ? AND rp.allow = 1`,
-      [profile.role_id]
-    );
-    perms.forEach((p) => access.permissions.add(p.key));
+  if(profile.role_id){
+    const extras=await query("SELECT ep.role_id AS id,r.name FROM erp_profile_roles ep LEFT JOIN roles r ON r.id=ep.role_id WHERE ep.profile_id=?",[profile.id]);
+    if(extras.length){
+      const ids=[profile.role_id,...extras.map(r=>r.id)];
+      if(new Set(ids).size!==ids.length||!ids.every(id=>operational.includes(id))||primaryFor(ids)!==profile.role_id||!profile.role_name||['Owner','Admin'].includes(profile.role_name)||extras.some(r=>!r.name||['Owner','Admin','Staff Self Service'].includes(r.name)))access.suspended=true;
+      else access.roles.push(...extras);
+    }
+    const ids=access.roles.map(r=>r.id);
+    const perms=await query("SELECT DISTINCT p.\`key\` FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id IN ("+ids.map(()=>"?").join(",")+") AND rp.allow=1",ids);
+    perms.forEach(p=>access.permissions.add(p.key));
   }
-
-  // Owner and Admin are never branch-restricted. Other roles are restricted
-  // only when a branch is assigned to their profile.
+  // Owner/Admin retain the central scope. Every other role must have an explicit branch;
+  // a missing branch must never become global access.
   const unrestrictedRole = access.roleName === 'Owner' || access.roleName === 'Admin';
-  access.unrestrictedBranch = unrestrictedRole || !profile.branch_id;
-  access.branchId = access.unrestrictedBranch ? null : profile.branch_id;
-  if (access.roleId === 'branch_mgr' && !access.branchId) access.suspended = true;
+  access.unrestrictedBranch = unrestrictedRole;
+  access.branchId = unrestrictedRole ? null : profile.branch_id || null;
+  if (!access.roleId || (!unrestrictedRole && !access.branchId)) access.suspended = true;
+  if(!unrestrictedRole&&profile.employee_id&&access.roleId!=='staff_self'){
+    const [employee]=await query("SELECT e.id FROM employees e JOIN branches b ON b.id=e.branch_id WHERE e.id=? AND e.branch_id=? AND e.status='active' AND e.deleted_at IS NULL AND b.status='active'",[profile.employee_id,profile.branch_id]);
+    if(!employee)access.suspended=true;
+  }
+  if (access.roleId === 'staff_self') {
+    // Staff-only credentials cannot inherit business permissions, and employment
+    // deactivation or branch mismatch immediately invalidates their access.
+    if (access.roleName !== 'Staff Self Service' || access.permissions.size || !profile.employee_id || !access.branchId || access.roles.length !== 1) access.suspended = true;
+    else {
+      const [employee] = await query("SELECT e.id FROM employees e JOIN branches b ON b.id=e.branch_id WHERE e.id=? AND e.branch_id=? AND e.status='active' AND e.deleted_at IS NULL AND b.status='active'",[profile.employee_id,profile.branch_id]);
+      if(!employee) access.suspended=true;
+    }
+    access.permissions.clear();
+  }
   return access;
 }
 
@@ -145,6 +161,7 @@ function toPublicProfile(access) {
     created_at: p.created_at,
     updated_at: p.updated_at,
     role: access.roleId ? { id: access.roleId, name: access.roleName } : null,
+    roles: access.roles||[],
     permissions: [...access.permissions],
   };
 }

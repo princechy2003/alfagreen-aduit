@@ -71,7 +71,7 @@ export function renderBranches() {
       </td>
     </tr>`).join("") : emptyState("No branches match your search.", 6);
 
-  cards.innerHTML = rows.length ? rows.map((b) => `
+  cards.innerHTML = rows.map((b) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(b.name)}</div><div class="record-card-subtitle">${escapeHtml(b.code)}</div></div>
@@ -82,7 +82,7 @@ export function renderBranches() {
         <button class="btn btn-outline btn-sm" onclick="Branches.edit('${b.id}')">Edit</button>
         <button class="btn btn-red btn-sm" onclick="Branches.remove('${b.id}')">Deactivate</button>
       </div>
-    </div>`).join("") : emptyState("No branches match your search.");
+    </div>`).join("");
 
   refreshIcons();
 }

@@ -421,21 +421,3 @@ tbody tr:hover td{background:var(--forest-50)}
 .journal-line-row{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
 .journal-line-row select,.journal-line-row input{padding:7px 9px;border-radius:var(--r-sm);border:1.5px solid var(--border-md);background:var(--bg-2);color:var(--text);font-size:.82rem}
 @media (max-width:600px){.journal-line-row{grid-template-columns:1fr 1fr}}
-
-/* ══════ QA FIXES — layout, sidebar, mobile empty states ══════ */
-/* Dashboard owner insights: 6 cards fit a 3-column grid on desktop */
-#ownerInsights{grid-template-columns:repeat(2,1fr)}
-@media (min-width:760px){#ownerInsights{grid-template-columns:repeat(3,1fr)}}
-.stat-link{display:flex;flex-direction:column;justify-content:center;gap:6px}
-.stat-link .stat-val{font-size:clamp(1.15rem,2.4vw,1.45rem);letter-spacing:-.015em;margin-bottom:0}
-.stat-link:hover{box-shadow:var(--shadow-sm)}
-/* Sidebar bottom actions: compact 2x2 grid so more nav items stay visible */
-.sidebar-bottom{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.sidebar-bottom #themeToggle{margin-bottom:0!important;min-height:36px;font-size:.78rem}
-.sidebar-bottom .btn{min-height:36px;padding:7px 8px;font-size:.78rem;width:100%}
-/* Login left panel scrolls instead of clipping feature list on short screens */
-.auth-left{overflow-y:auto}
-/* Tables without a mobile card view stay readable (scrollable) on phones */
-@media (max-width:759px){#panel-accounting .desktop-table,#report-branches .desktop-table{display:block}}
-/* Odd last KPI card spans the full row on phones instead of sitting alone */
-@media (max-width:759px){#panel-dashboard .stats-grid > .stat-card:last-child:nth-child(odd){grid-column:1/-1}}

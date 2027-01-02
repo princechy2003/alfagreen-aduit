@@ -59,7 +59,7 @@ export function renderTransfers() {
       </div></td>
     </tr>`).join("") : emptyState("No transfers here.", 5);
 
-  cards.innerHTML = rows.length ? rows.map((t) => `
+  cards.innerHTML = rows.map((t) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(t.vehicles?.model || "")}</div><div class="record-card-subtitle">${escapeHtml(t.from?.name || "")} → ${escapeHtml(t.to?.name || "")}</div></div>
@@ -69,7 +69,7 @@ export function renderTransfers() {
       <div class="card-actions">${actionsFor(t)}
         <button class="btn btn-outline btn-sm" onclick="Transfers.viewHistory('${t.vehicle_id}')">History</button>
       </div>
-    </div>`).join("") : emptyState("No transfers here.");
+    </div>`).join("");
 
   for (const button of document.querySelectorAll("[data-receive]")) {
     button.onclick = () => receive(button.dataset.receive);

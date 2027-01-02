@@ -52,7 +52,7 @@ export function renderPayments() {
       <td><button class="btn btn-outline btn-sm" onclick="Payments.open('${p.id}')">Record payment</button></td>
     </tr>`).join("") : emptyState("No payments to show.", 7);
 
-  cards.innerHTML = rows.length ? rows.map((p) => `
+  cards.innerHTML = rows.map((p) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(p.sales?.invoice_number || "—")}</div><div class="record-card-subtitle">${escapeHtml(p.sales?.customers?.full_name || "—")}</div></div>
@@ -63,7 +63,7 @@ export function renderPayments() {
         <div class="record-meta-item"><span>Remaining</span><strong>${money(p.remaining_amount)}</strong></div>
       </div>
       <div class="card-actions"><button class="btn btn-outline btn-sm" onclick="Payments.open('${p.id}')">Record payment</button></div>
-    </div>`).join("") : emptyState("No payments to show.");
+    </div>`).join("");
 
   refreshIcons();
 }

@@ -78,7 +78,7 @@ export function renderExpenses() {
       </td>
     </tr>`).join("") : emptyState("No expenses match your search.", 5);
 
-  cards.innerHTML = rows.length ? rows.map((e) => `
+  cards.innerHTML = rows.map((e) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${money(e.amount)}</div><div class="record-card-subtitle">${escapeHtml(categoryName(e.category_id))}</div></div>
@@ -88,7 +88,7 @@ export function renderExpenses() {
       <div class="card-actions">
         ${e.receipt_url ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(e.receipt_url)}" target="_blank" rel="noopener">Receipt</a>` : ""}
       </div>
-    </div>`).join("") : emptyState("No expenses match your search.");
+    </div>`).join("");
 
   refreshIcons();
 }

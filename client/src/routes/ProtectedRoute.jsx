@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 
@@ -14,8 +15,13 @@ export function ProtectedRoute() {
   const { user, loading } = useAuth();
   const location = useLocation();
 
-  if (loading) return <LoadingScreen />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  useEffect(() => {
+    if (loading || user) return;
+    const next = "/v2" + location.pathname + location.search;
+    window.location.replace("/?next=" + encodeURIComponent(next));
+  }, [loading, user, location]);
+
+  if (loading || !user) return <LoadingScreen />;
   return <Outlet />;
 }
 

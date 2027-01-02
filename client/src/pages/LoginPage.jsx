@@ -35,15 +35,13 @@ export default function LoginPage() {
         <div className="brand-mark">AG</div>
         <p className="eyebrow">EV SHOWROOM ERP</p>
         <h1>
-          Digitize your <em>stock, inquiries &amp; sales</em> in one place.
+          Manage your <em>people and showroom</em> in one place.
         </h1>
         <p className="hero-copy">
-          Replace paper registers with a simple, fast system built for how your showroom already works.
+          Staff attendance, stock custody, dealer sales and collection accountability.
         </p>
         <div className="hero-points">
-          <div><strong>01</strong><span>Vehicle stock tracked from arrival to sale.</span></div>
-          <div><strong>02</strong><span>Inquiries and sales in one flow.</span></div>
-          <div><strong>03</strong><span>RC, service, finance and reports in one system.</span></div>
+
         </div>
       </section>
 
@@ -52,7 +50,7 @@ export default function LoginPage() {
           <div className="auth-logo">AG</div>
           <p className="eyebrow">Alfa Green</p>
           <h2>Welcome back</h2>
-          <p className="muted">Sign in to open your ERP dashboard.</p>
+          <p className="muted">Sign in with your ERP email and assigned password.</p>
 
           {error && <div className="alert alert-error" role="alert">{error}</div>}
 
@@ -64,7 +62,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.com"
-                autoComplete="email"
+                autoComplete="username"
                 required
               />
             </label>
@@ -76,16 +74,17 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Your password"
                 autoComplete="current-password"
+                maxLength={256}
                 required
               />
             </label>
             <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-              {submitting ? "Signing in…" : "Sign in"}
+              {submitting?"Please wait…":"Sign in"}
             </button>
           </form>
 
           <p className="auth-footnote">
-            Use your Alfa Green ERP account. Contact the Owner if you need access.
+            ERP login IDs may end in gmail.com; they are not Gmail mailbox accounts.
           </p>
         </div>
       </section>

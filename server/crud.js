@@ -424,9 +424,16 @@ async function prepareUpdatePayload(table, payload, access) {
 function permissionError(req, table, op, payload, filters, selfProfileSelect = false) {
   const access = req.access;
 
+  if (table === 'employees' && !access.isOwner && access.roleName!=='Admin' && access.roleId!=='branch_mgr')
+    return {status:403,error:'Use your own staff profile'};
+  if (table === 'employees' && op!=='select' && !access.isOwner && access.roleName!=='Admin')
+    return {status:403,error:'Only Owner or Admin can modify employee records'};
   if (table === 'user_profiles') {
+    if (op!=='select' && !access.isOwner && access.roleName!=='Admin')
+      return {status:403,error:'Only Owner or Admin can manage account links'};
     if (op === 'select') {
       if (selfProfileSelect) return null;
+      if(!access.isOwner&&access.roleName!=='Admin'&&access.roleId!=='branch_mgr')return {status:403,error:'Only your own account is accessible'};
       return hasPermission(req, 'employees')
         ? null
         : { status: 403, error: 'Forbidden: missing "employees" permission' };
@@ -498,6 +505,7 @@ function isSelfProfileSelect(req, filters) {
 async function validateProfileWrite(req, payload, isInsert, filters) {
   const access = req.access;
   if (!access) return;
+  if (!isInsert && (hasOwn(payload,'role_id')||hasOwn(payload,'employee_id')))throw new HttpError(403,'Manage actual employee roles in the V2 Employees workspace');
 
   if (hasOwn(payload, 'role_id') && payload.role_id) {
     const roles = await query('SELECT name FROM roles WHERE id = ? LIMIT 1', [payload.role_id]);
@@ -506,6 +514,7 @@ async function validateProfileWrite(req, payload, isInsert, filters) {
       throw new HttpError(403, 'Forbidden: only the Owner can assign the Owner or Admin role');
     }
   }
+  if (!access.isOwner && hasOwn(payload, 'employee_id')) throw new HttpError(403,'Use the dedicated employee linking workflow');
   if (!access.isOwner && hasOwn(payload, 'auth_user_id')) {
     throw new HttpError(403, 'Forbidden: only the Owner can change the login binding');
   }
@@ -572,6 +581,12 @@ async function fetchRows(req, table, selectStr, filters, order, limit, depth = 0
     if (c !== '*') qcol(c);
   }
 
+  // Prevent salary and identity leakage via wildcard, explicit columns, filters, sort and nested relations.
+  const privateEmployee=table==='employees'&&!req.access.isOwner&&req.access.roleName!=='Admin';
+  const hidden=new Set(['salary','citizenship_number','pan_number','date_of_birth','address','notes','photo_url']);
+  const isHidden=c=>hidden.has(String(c??'').trim().toLowerCase());
+  if(privateEmployee&&[...simpleCols,...(filters||[]).map(f=>f.col),...(order||[]).map(o=>o.col)].some(isHidden))
+    throw new HttpError(403,'Private employee fields are not available');
   let selectCols;
   if (nested.length || simpleCols.includes('*')) selectCols = '*';
   else if (simpleCols.length) selectCols = simpleCols.map(qcol).join(', ');
@@ -640,6 +655,7 @@ async function fetchRows(req, table, selectStr, filters, order, limit, depth = 0
       for (const r of rows) r[n.alias] = groups.get(r.id) || [];
     }
   }
+  if(privateEmployee){for(const row of rows)for(const key of hidden)delete row[key];}
   if (table === 'vehicles' && !req.access.isOwner) {
     for (const row of rows) delete row.purchase_price;
   }
@@ -697,6 +713,16 @@ async function handleQuery(req, res) {
     if(op!=='select' && ['payment_history','payments','expenses','sales'].includes(table))
       return res.status(403).json({error:'Use the sale form, collection form or finance review workflow.'});
     const selfProfileSelect = table === 'user_profiles' && op === 'select' && isSelfProfileSelect(req, filters);
+    // A staff-only account can read only its own profile. It has no business permissions.
+    if (access?.roleId === 'staff_self' && table !== 'user_profiles') {
+      return res.status(403).json({ error: 'Use your own staff profile' });
+    }
+    if (access?.roleId === 'staff_self' && op === 'select' && !selfProfileSelect) {
+      const own = await query('SELECT auth_user_id FROM user_profiles WHERE id = ? LIMIT 1', [req.access.profile.id]);
+      const ownId = own[0]?.auth_user_id;
+      const onlyOwn = ownId && (filters || []).some((f) => f.op === 'eq' && f.col === 'auth_user_id' && f.val === ownId);
+      if (!onlyOwn) return res.status(403).json({ error: 'Only your own account is accessible' });
+    }
 
     if (!access || !access.profile) {
       if (selfProfileSelect) {

@@ -88,7 +88,7 @@ async function renderOverview() {
   const bank = (bs || []).find((r) => r.account_code === "1010")?.balance || 0;
 
   el.innerHTML = `
-    <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+    <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);">
       <div class="stat-card"><div class="stat-val">${money(income)}</div><div class="stat-lbl">Income this month</div></div>
       <div class="stat-card red"><div class="stat-val">${money(expense)}</div><div class="stat-lbl">Expense this month</div></div>
       <div class="stat-card teal"><div class="stat-val">${money(income - expense)}</div><div class="stat-lbl">Net profit this month</div></div>

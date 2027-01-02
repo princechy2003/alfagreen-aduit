@@ -95,6 +95,55 @@ async function _initAuthUI() {
     return;
   }
 
+  // ── Sign-in type tabs (staff / dealer) ────────────────────────
+  const dealerForm = document.getElementById("dealerLoginForm");
+  const tabs = [...document.querySelectorAll(".ag-tabs [data-mode]")];
+  const forms = { staff: form, dealer: dealerForm };
+  function setMode(mode) {
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.mode === mode)));
+    Object.entries(forms).forEach(([key, el]) => { if (el) el.hidden = key !== mode; });
+    errEl.style.display = "none";
+    okEl.style.display = "none";
+  }
+  tabs.forEach((t) => t.addEventListener("click", () => setMode(t.dataset.mode)));
+  if (new URLSearchParams(location.search).get("dealer") === "1") setMode("dealer");
+  [...document.querySelectorAll(".ag-login .reveal")].forEach((button) => {
+    button.addEventListener("click", () => {
+      const field = button.closest(".password")?.querySelector("input");
+      if (!field) return;
+      const show = field.type === "password";
+      field.type = show ? "text" : "password";
+      button.textContent = show ? "Hide" : "Show";
+      button.setAttribute("aria-label", button.textContent + " password");
+    });
+  });
+  if (dealerForm) dealerForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errEl.style.display = "none";
+    const button = dealerForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    button.textContent = "Signing in…";
+    try {
+      const res = await fetch("/api/dealer-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("dealerEmail").value.trim(),
+          password: document.getElementById("dealerPassword").value,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.token) throw new Error(json.error || "Invalid dealer email or password.");
+      sessionStorage.setItem("dealerToken", json.token);
+      location.replace("/dealers.html");
+    } catch (err) {
+      errEl.textContent = err.message || "Could not sign in.";
+      errEl.style.display = "block";
+      button.disabled = false;
+      button.textContent = "Dealer sign in";
+    }
+  });
+
   // ── Sign-in ────────────────────────────────────────────────────
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -162,6 +211,22 @@ async function enterApp(isFreshLogin) {
     return;
   }
 
+  const params = new URLSearchParams(location.search);
+  const next = params.get('next');
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
+  const staffOnly = access.profile?.role_id === 'staff_self';
+  const target = staffOnly
+    ? (safeNext && safeNext.startsWith('/v2/') ? safeNext : '/v2/my-profile')
+    : (safeNext && safeNext !== '/' ? safeNext : null);
+  if (target) {
+    sessionStorage.setItem('ag_v2_session', localStorage.getItem('ag_access_token') || '');
+    location.replace(target);
+    return;
+  }
+  if (params.get('desk') === 'finance') {
+    location.replace('/finance.html');
+    return;
+  }
   // ── Show the app shell ─────────────────────────────────────────
   document.getElementById("authScreen").classList.add("is-hidden");
   document.body.classList.remove("auth-page");

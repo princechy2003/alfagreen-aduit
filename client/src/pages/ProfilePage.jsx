@@ -18,7 +18,7 @@ export default function ProfilePage() {
         <div className="profile-row"><span>Name</span><strong>{profile?.full_name || user?.full_name || "—"}</strong></div>
         <div className="profile-row"><span>Email</span><strong>{user?.email || "—"}</strong></div>
         <div className="profile-row"><span>User ID</span><strong>{user?.id || "—"}</strong></div>
-        <div className="profile-row"><span>Role</span><strong>{roleName || "No role"}</strong></div>
+        <div className="profile-row"><span>Assigned roles</span><strong>{profile?.roles?.map(r=>r.name).join(", ") || roleName || "No role"}</strong></div>
         <div className="profile-row"><span>Branch access</span><strong>{profile?.branch_restricted ? `One branch${profile.branch_id ? ` (${profile.branch_id})` : ""}` : "All branches"}</strong></div>
         <div className="profile-row"><span>Account status</span><strong>{profile?.status || "—"}</strong></div>
         <div className="profile-row">

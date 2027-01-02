@@ -71,7 +71,7 @@ export function renderPurchases() {
       </div></td>
     </tr>`).join("") : emptyState("No purchase orders match your search.", 6);
 
-  cards.innerHTML = rows.length ? rows.map((p) => `
+  cards.innerHTML = rows.map((p) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(p.purchase_number)}</div><div class="record-card-subtitle">${escapeHtml(p.suppliers?.company_name || "—")}</div></div>
@@ -82,7 +82,7 @@ export function renderPurchases() {
         <button class="btn btn-outline btn-sm" onclick="Purchases.view('${p.id}')">View</button>
         ${actionsFor(p)}
       </div>
-    </div>`).join("") : emptyState("No purchase orders match your search.");
+    </div>`).join("");
 
   refreshIcons();
 }

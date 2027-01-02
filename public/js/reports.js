@@ -145,7 +145,7 @@ function renderServiceReport() {
   const totalParts = completed.reduce((s, j) => s + Number(j.parts_cost || 0), 0);
 
   document.getElementById("serviceSummaryCards").innerHTML = `
-    <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+    <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);">
       <div class="stat-card"><div class="stat-val">${completed.length}</div><div class="stat-lbl">Jobs completed</div></div>
       <div class="stat-card teal"><div class="stat-val">${money(totalRevenue)}</div><div class="stat-lbl">Total revenue</div></div>
       <div class="stat-card"><div class="stat-val">${money(totalLabor)} / ${money(totalParts)}</div><div class="stat-lbl">Labor / Parts split</div></div>
@@ -242,7 +242,7 @@ function renderAnalytics() {
   const funnelEl = document.getElementById("conversionFunnel");
   if (funnelEl) {
     funnelEl.innerHTML = `
-      <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+      <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);">
         <div class="stat-card" data-icon="TOT"><div class="stat-val">${total}</div><div class="stat-lbl">Total inquiries</div></div>
         <div class="stat-card teal" data-icon="CVT"><div class="stat-val">${converted}</div><div class="stat-lbl">Converted</div></div>
         <div class="stat-card amber" data-icon="OPN"><div class="stat-val">${open}</div><div class="stat-lbl">Still open</div></div>

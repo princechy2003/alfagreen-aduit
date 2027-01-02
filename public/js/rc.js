@@ -104,7 +104,7 @@ export function renderRc() {
       <td><button class="btn btn-outline btn-sm btn-icon" title="Details" onclick="RC.openDetail('${r.id}')"><span data-lucide="pencil"></span></button></td>
     </tr>`).join("") : emptyState(hint, 8);
 
-  cards.innerHTML = rows.length ? rows.map((r) => {
+  cards.innerHTML = rows.map((r) => {
     const num = r.registration_number || r.sales?.vehicles?.registration_number;
     return `
     <div class="record-card">
@@ -127,7 +127,7 @@ export function renderRc() {
         <button class="btn btn-outline btn-sm" onclick="RC.openDetail('${r.id}')">View / Edit details</button>
       </div>
     </div>`;
-  }).join("") : emptyState(hint);
+  }).join("");
 
   refreshIcons();
 }

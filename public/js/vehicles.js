@@ -58,7 +58,6 @@ export function renderVehicles() {
   const cards = document.getElementById("vehiclesCards");
   if (!tbody) return;
 
-  const emptyMsg = state.vehicles.length ? "No vehicles match your search." : "No vehicles yet. Use Register central stock to add the first unit.";
   tbody.innerHTML = rows.length ? rows.map((v) => `
     <tr>
       <td><strong>${escapeHtml(v.model)}</strong><div class="text-muted">${escapeHtml(v.variant || "")}</div></td>
@@ -79,9 +78,9 @@ export function renderVehicles() {
           <button class="btn btn-teal btn-sm btn-icon" title="Transfer to branch" onclick="Vehicles.openMoveBranch('${v.id}')" ${!isOwner() || v.branch_id !== "central_warehouse" || v.status !== "available" ? "disabled" : ""}><span data-lucide="move"></span></button>
         </div>
       </td>
-    </tr>`).join("") : emptyState(emptyMsg, 7);
+    </tr>`).join("") : emptyState("No vehicles match your search.", 7);
 
-  cards.innerHTML = rows.length ? rows.map((v) => `
+  cards.innerHTML = rows.map((v) => `
     <div class="record-card">
       <div class="record-card-head">
         <div><div class="record-card-title">${escapeHtml(v.model)} ${escapeHtml(v.variant || "")}</div>
@@ -100,7 +99,7 @@ export function renderVehicles() {
         ${v.status === "reserved" ? `<button class="btn btn-amber btn-sm" onclick="Vehicles.releaseReservation('${v.id}')">Release</button>` : ""}
         <button class="btn btn-teal btn-sm" onclick="Vehicles.openMoveBranch('${v.id}')" ${!isOwner() || v.branch_id !== "central_warehouse" || v.status !== "available" ? "disabled" : ""}>Transfer</button>
       </div>
-    </div>`).join("") : emptyState(emptyMsg);
+    </div>`).join("");
 
   refreshIcons();
 }
