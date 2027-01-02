@@ -14,6 +14,7 @@ permissions:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -28,7 +29,14 @@ jobs:
         run: node --check server/index.js
 
       - name: Check operational workflows
-        run: node --test server/workforce.test.js server/finance.test.js server/dealer-controls.test.js
+        run: node --test server/workforce.test.js server/k40.test.js server/k40-attendance.test.js server/employee-access.test.js server/finance.test.js server/dealer-controls.test.js server/v2-people.test.js server/staff-private.test.js
+
+      - name: Build versioned React workspace
+        run: |
+          npm ci --prefix client --ignore-scripts --no-audit --no-fund
+          npm run typecheck --prefix client
+          npm run build:v2 --prefix client
+          node scripts/stage-v2.mjs
 
       - name: Install deploy dependencies
         run: npm ci --prefix scripts
@@ -47,9 +55,11 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in {1..10}; do
-            if curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/api/health | jq -e '.ok == true and .release == "operations-3"'; then
+            if curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/api/health | jq -e '.ok == true and .release == "operations-3" and .staffOnboarding == 4 and .employeeRoles == 1' && curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/v2/ | grep -F '/v2/assets/'; then
               exit 0
             fi
             sleep 8
           done
           exit 1
+
+
