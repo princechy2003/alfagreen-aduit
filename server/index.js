@@ -93,7 +93,7 @@ app.use('/api', async (req,res,next) => {
 app.post('/api/auth/login', async (req, res) => {
   res.set('Cache-Control','no-store');
   try {
-    const { email, password, client } = req.body || {};
+    const { email, password } = req.body || {};
     if(typeof email!=='string'||email.length>255||typeof password!=='string'||!password.length||Buffer.byteLength(password)>256)return res.status(400).json({error:'Invalid email or password'});
     if(!loginLimiter.attempt(req.ip||'unknown',email.trim()))return res.status(429).json({error:'Too many login attempts. Try again in 15 minutes.'});
     const rows = await query('SELECT * FROM users WHERE email = ?', [email.trim()]);
@@ -107,19 +107,20 @@ app.post('/api/auth/login', async (req, res) => {
     await run('UPDATE users SET last_login = NOW() WHERE id = ?', [u.id]);
     const access = await loadUserAccess(u);
     if (access.suspended || access.profile?.status!=='active') return res.status(403).json({ error: 'Account inactive or missing role/branch configuration. Contact the owner.' });
-    if(access.roleId==='staff_self'&&client!=='v2')return res.status(403).json({error:'Staff-only accounts must sign in at the ERP V2 staff portal (/v2/).'});
     if(u.password_hash.startsWith(MIGRATED_PREFIX)){
       const result=await run('UPDATE users SET password_hash=? WHERE id=? AND password_hash=? AND is_active=1',[await hashPassword(password),u.id,u.password_hash]);
       if(result.affectedRows!==1)return res.status(401).json({error:'Credentials changed. Sign in again.'});
     }
-    const token = client==='v2'?await signV2Token(u.id):signToken(u.id);
+    const token = await signV2Token(u.id);
     loginLimiter.success(email.trim());
     const profile = toPublicProfile(access);
     const user = { id: u.id, email: u.email, full_name: u.full_name };
+    const landing = access.roleId === 'staff_self' ? '/v2/my-profile' : '/';
     res.json({
       token,
       user,
       profile,
+      landing,
       // Keep the original response shape for the current frontend.
       data: { session: { access_token: token, user: { id: u.id, email: u.email } }, user },
       error: null,

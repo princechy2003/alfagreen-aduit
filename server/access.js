@@ -73,7 +73,7 @@ async function loadUserAccess(user) {
   if (access.roleId === 'staff_self') {
     // Staff-only credentials cannot inherit business permissions, and employment
     // deactivation or branch mismatch immediately invalidates their access.
-    if (access.roleName !== 'Staff Self Service' || access.permissions.size || !profile.employee_id || !access.branchId) access.suspended = true;
+    if (access.roleName !== 'Staff Self Service' || access.permissions.size || !profile.employee_id || !access.branchId || access.roles.length !== 1) access.suspended = true;
     else {
       const [employee] = await query("SELECT e.id FROM employees e JOIN branches b ON b.id=e.branch_id WHERE e.id=? AND e.branch_id=? AND e.status='active' AND e.deleted_at IS NULL AND b.status='active'",[profile.employee_id,profile.branch_id]);
       if(!employee) access.suspended=true;

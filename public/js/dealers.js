@@ -7,7 +7,7 @@ const token=()=>owner?localStorage.getItem("ag_access_token"):sessionStorage.get
 let dealer="", start="", end="";
 function signOut() {
   sessionStorage.removeItem("dealerToken");
-  location.replace("/dealers.html");
+  location.replace("/?dealer=1");
 }
 logout.onclick=signOut;
 async function api(body) {
@@ -57,13 +57,7 @@ function action(u) {
     form('flag','<label>Issue<select name="topic"><option value="damage">Damage</option><option value="return">Return</option><option value="exchange">Exchange</option></select></label>'+input('Details','detail'),'Place on hold');
 }
 async function render() {
-  if(!owner && !token()) {
-    document.body.classList.add('signing');
-    app.replaceChildren(document.querySelector('#dealerLogin').content.cloneNode(true));
-    passwordToggle(app);
-    document.querySelector('#dealerError').replaceWith(notice);
-    return;
-  }
+  if(!owner && !token()) { location.replace('/?dealer=1'); return; }
   if(owner&&!token()){location.replace('/');return}
   const data=await api({action:"list",dealer,start,end});
   const {dealers,units,totals:t,payments,available}=data;

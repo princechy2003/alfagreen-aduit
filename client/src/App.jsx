@@ -1,7 +1,7 @@
+import { useEffect } from 'react';
 import { Navigate,Route,Routes } from 'react-router-dom';
 import {useAuth} from './auth/AuthContext.jsx';
 import AppLayout from './layout/AppLayout.jsx';
-import LoginPage from './pages/LoginPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import ForbiddenPage from './pages/ForbiddenPage.jsx';
 import {ProtectedRoute} from './routes/ProtectedRoute.jsx';
@@ -12,10 +12,11 @@ import {Attendance} from './features/Attendance';
 import {WorkPage} from './features/Work';
 import {Dashboard,StockPage,DealersPage,FinancePage} from './features/Operations';
 import {ImportsPage} from './features/Imports';
+function OneSignIn(){useEffect(()=>{window.location.replace('/')},[]);return null}
 function Landing(){const {profile}=useAuth();return canOpen(profile,'head')?<Dashboard/>:<Navigate to='/my-profile' replace/>}
 function Guard({access,children}){const {profile}=useAuth();return canOpen(profile,access)?children:<Navigate to="/forbidden" replace/>}
 export default function App(){
- return <Routes><Route path="/login" element={<LoginPage/>}/><Route element={<ProtectedRoute/>}><Route element={<AppLayout/>}>
+ return <Routes><Route path="/login" element={<OneSignIn/>}/><Route element={<ProtectedRoute/>}><Route element={<AppLayout/>}>
   <Route index element={<Landing/>}/>
   <Route path="employees" element={<Guard access="head"><People/></Guard>}/>
   <Route path="employees/:id" element={<Guard access="head"><EmployeeProfile/></Guard>}/>

@@ -713,6 +713,16 @@ async function handleQuery(req, res) {
     if(op!=='select' && ['payment_history','payments','expenses','sales'].includes(table))
       return res.status(403).json({error:'Use the sale form, collection form or finance review workflow.'});
     const selfProfileSelect = table === 'user_profiles' && op === 'select' && isSelfProfileSelect(req, filters);
+    // A staff-only account can read only its own profile. It has no business permissions.
+    if (access?.roleId === 'staff_self' && table !== 'user_profiles') {
+      return res.status(403).json({ error: 'Use your own staff profile' });
+    }
+    if (access?.roleId === 'staff_self' && op === 'select' && !selfProfileSelect) {
+      const own = await query('SELECT auth_user_id FROM user_profiles WHERE id = ? LIMIT 1', [req.access.profile.id]);
+      const ownId = own[0]?.auth_user_id;
+      const onlyOwn = ownId && (filters || []).some((f) => f.op === 'eq' && f.col === 'auth_user_id' && f.val === ownId);
+      if (!onlyOwn) return res.status(403).json({ error: 'Only your own account is accessible' });
+    }
 
     if (!access || !access.profile) {
       if (selfProfileSelect) {

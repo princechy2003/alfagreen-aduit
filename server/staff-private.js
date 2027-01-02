@@ -96,7 +96,7 @@ async function mutate(q,a,key,b,now=new Date()){
 function mount(app,auth,active,pool){
  const route=(write=false)=>async(req,res)=>{
   res.set('Cache-Control','no-store, private');
-  if(!req.v2Session)return res.status(401).json({error:'Sign in again using the V2 staff portal.'});
+  if(!req.v2Session)return res.status(401).json({error:'Sign in again.'});
   let conn;
   try{
    if(write){conn=await pool.getConnection();await conn.beginTransaction();}

@@ -21,13 +21,22 @@
 <!-- ══════════════════ AUTH SCREEN ══════════════════ -->
 <div class="ag-login" id="authScreen">
  <div class="ag-scene"><div class="ag-logo">Alfa Green</div><h1>Electric mobility.<br><span>Across Nepal.</span></h1></div>
- <div class="ag-sign"><div><span class="overline">Showroom sign in</span><h2>Welcome back</h2><p>Use your work email to access the showroom.</p>
+ <div class="ag-sign"><div><span class="overline">Alfa Green sign in</span><h2>Welcome back</h2><p>Sign in once. We open the right workspace for your role.</p>
+ <div class="ag-tabs" role="tablist" aria-label="Sign in type">
+  <button type="button" role="tab" id="tabStaff" data-mode="staff" aria-selected="true">Staff</button>
+  <button type="button" role="tab" id="tabDealer" data-mode="dealer" aria-selected="false">Dealer</button>
+ </div>
  <div class="auth-error" role="alert" id="authError"></div><div class="auth-success" role="status" id="authSuccess"></div>
  <form id="authForm">
  <label>Work email<input type="email" id="authEmail" name="email" placeholder="you@company.com" required autocomplete="username"></label>
  <div><label for="authPassword">Password</label><span class="password"><input type="password" id="authPassword" name="password" placeholder="Enter your password" required minlength="6" autocomplete="current-password"><button class="reveal" type="button" aria-label="Show password">Show</button></span></div>
  <a id="forgotPwLink" href="#">Forgot password?</a><button id="authSubmit" type="submit">Sign in</button>
- </form><div class="alternate"><span>Employee account?</span><a href="/v2/login">Staff sign in →</a></div><div class="alternate"><span>Independent dealer?</span><a href="/dealers.html">Dealer sign in →</a></div></div></div></div><!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
+ </form>
+ <form id="dealerLoginForm" hidden>
+ <label>Dealer email<input type="email" id="dealerEmail" name="email" placeholder="dealer@company.com" required autocomplete="username"></label>
+ <div><label for="dealerPassword">Password</label><span class="password"><input type="password" id="dealerPassword" name="password" placeholder="Enter your password" required autocomplete="current-password"><button class="reveal" type="button" aria-label="Show password">Show</button></span></div>
+ <button id="dealerSubmit" type="submit">Dealer sign in</button>
+ </form></div></div></div><!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
 <div class="shell is-hidden" id="shell">
 
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -62,7 +71,7 @@
       <div class="nav-item" data-panel="spareparts" data-permission="service"><span class="ni" data-lucide="cog"></span>Spare Parts</div>
 
       <div class="nav-group-label">Team &amp; Finance</div>
-      <div class="nav-item" data-panel="employees" data-permission="employees"><span class="ni" data-lucide="id-card"></span>Employees</div>
+      <a class="nav-item" href="/v2/employees" data-permission="employees"><span class="ni" data-lucide="id-card"></span>Employees</a>
       <div class="nav-item" data-panel="expenses" data-permission="expenses"><span class="ni" data-lucide="wallet"></span>Expenses</div>
       <div class="nav-item" data-panel="accounting" data-permission="accounting"><span class="ni" data-lucide="calculator"></span>Accounting</div>
 
@@ -82,7 +91,7 @@
         <span data-lucide="sun-moon"></span><span>Theme</span>
       </button>
       <a class="btn btn-outline btn-full btn-sm" href="/finance.html">Finance desk</a>
-      <a class="btn btn-outline btn-full btn-sm" href="/staff.html">Staff desk</a>
+      <a class="btn btn-outline btn-full btn-sm" href="/v2/">ERP V2</a>
       <button class="btn btn-outline btn-full btn-sm" id="logoutBtn">Log out</button>
     </div>
   </aside>
@@ -148,7 +157,7 @@
           <div class="shortcuts"><button class="btn" data-open-panel="vehicles" data-permission="stock">View stock</button>
           <button class="btn" data-open-panel="sales" data-permission="sales">Sales</button>
           <button class="btn" data-open-panel="payments" data-permission="sales">Payments</button>
-          <a class="btn" href="/staff.html">Staff desk</a></div>
+          <a class="btn" href="/v2/">People &amp; staff</a></div>
         </div>
         <div class="stats-grid">
           <div class="stat-card teal" data-icon="TDY"><div class="stat-val" id="kpiTodaySales">Rs. 0.00</div><div class="stat-lbl">Today's Sales</div></div>
@@ -491,59 +500,7 @@
         </div>
       </section>
 
-      <!-- ── EMPLOYEES ── -->
-      <section class="panel" id="panel-employees">
-        <div class="sec-header">
-          <div><h2>Employees</h2><p>Team records, roles and access.</p></div>
-          <div class="button-row">
-            <button class="btn-export" id="btnExportEmployees"><span data-lucide="download"></span> Export CSV</button>
-            <a class="btn btn-outline" href="/v2/employees?tab=access">Manage employee access</a>
-            <button class="btn btn-green" id="btnNewEmployee"><span data-lucide="plus"></span> New employee</button>
-          </div>
-        </div>
-        <div class="tab-bar" id="employeeTabs">
-          <div class="tab-item active" data-subtab="list">Employees</div>
-          <div class="tab-item" data-subtab="team">Team Access</div>
-          <div class="tab-item" data-subtab="permissions">Roles &amp; Permissions</div>
-        </div>
-
-        <div class="employee-subview" id="employeeSubview-list">
-          <div class="filter-bar">
-            <input type="text" id="employeeSearch" placeholder="Search name, code, department…">
-            <select id="employeeStatusFilter">
-              <option value="">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="resigned">Resigned</option>
-            </select>
-          </div>
-          <div class="tbl-wrap desktop-table">
-            <table>
-              <thead><tr><th>Employee</th><th>Department</th><th>Phone</th><th>Joined</th><th>Status</th><th></th></tr></thead>
-              <tbody id="employeesTbody"></tbody>
-            </table>
-          </div>
-          <div class="mobile-record-grid" id="employeesCards"></div>
-        </div>
-
-        <div class="employee-subview" id="employeeSubview-team" style="display:none;">
-          <div class="sec-header"><div><p>People with a login to this ERP, and the role each one has.</p></div>
-            <a class="btn btn-outline btn-sm" href="/employee-access.html">Link existing employee</a>
-            <button class="btn btn-green btn-sm" id="btnInviteTeamMember"><span data-lucide="user-plus"></span> Invite team member</button>
-          </div>
-          <div class="tbl-wrap">
-            <table>
-              <thead><tr><th>Person</th><th>Role</th><th>Branch access</th><th>Login</th><th>Status</th><th></th></tr></thead>
-              <tbody id="teamTbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="employee-subview" id="employeeSubview-permissions" style="display:none;">
-          <p class="text-muted" style="margin-bottom:14px;">Control which pages each role can see.</p>
-          <div id="permissionMatrixWrap"></div>
-        </div>
-      </section>
+      <!-- Employees are managed in ERP V2: /v2/employees -->
 
       <!-- ── EXPENSES ── -->
       <section class="panel" id="panel-expenses">
@@ -1135,119 +1092,6 @@
         <button type="submit" class="btn btn-green" id="saleSaveBtn">Create sale</button>
       </div>
     </form>
-  </div>
-</div>
-
-<!-- Employee -->
-<div class="modal-overlay" id="modal-employee">
-  <div class="modal-box">
-    <div class="modal-title" id="employeeModalTitle">New employee</div>
-    <form id="employeeForm">
-      <input type="hidden" id="employeeId">
-      <div class="field" style="display:flex;align-items:center;gap:14px;">
-        <img id="employeePhotoPreview" src="" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--surface-2);border:1px solid var(--border);">
-        <div style="flex:1;">
-          <label>Photo</label>
-          <input type="file" id="employeePhotoInput" accept="image/*">
-        </div>
-      </div>
-      <div class="field"><label>Full name *</label><input type="text" id="employeeName" required></div>
-      <div class="field-row">
-        <div class="field"><label>Phone</label><input type="text" id="employeePhone"></div>
-        <div class="field"><label>Email</label><input type="email" id="employeeEmail"></div>
-      </div>
-      <div class="field"><label>Address</label><input type="text" id="employeeAddress"></div>
-      <div class="field-row">
-        <div class="field"><label>Citizenship number</label><input type="text" id="employeeCitizenship"></div>
-        <div class="field"><label>PAN number</label><input type="text" id="employeePan"></div>
-      </div>
-      <div class="field-row">
-        <div class="field"><label>Department</label><input type="text" id="employeeDepartment"></div>
-        <div class="field"><label>Designation</label><input type="text" id="employeeDesignation"></div>
-      </div>
-      <div class="field-row">
-        <div class="field"><label>Joining date</label><input type="date" id="employeeJoiningDate"></div>
-        <div class="field"><label>Date of birth</label><input type="date" id="employeeDob"></div>
-        <div class="field"><label>Salary</label><input type="number" id="employeeSalary" min="0" step="0.01"></div>
-      </div>
-      <div class="field"><label>Branch</label><select id="employeeBranch"></select></div>
-      <div class="field"><label>Status</label>
-        <select id="employeeStatus">
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-          <option value="resigned">Resigned</option>
-        </select>
-      </div>
-      <div class="field"><label>Notes</label><textarea id="employeeNotes"></textarea></div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-outline" onclick="closeModal('modal-employee')">Cancel</button>
-        <button type="submit" class="btn btn-green" id="employeeSaveBtn">Save</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Invite team member -->
-<div class="modal-overlay" id="modal-invite-team">
-  <div class="modal-box">
-    <div class="modal-title">Invite team member</div>
-    <form id="teamInviteForm">
-      <div class="field"><label>Email *</label><input type="email" id="teamInviteEmail" required></div>
-      <div class="field"><label>Full name</label><input type="text" id="teamInviteName"></div>
-      <div class="field"><label>Role *</label><select id="teamInviteRole" required></select></div>
-      <div class="field">
-        <label>Temporary password *</label>
-        <div style="display:flex;gap:8px;">
-          <input type="text" id="teamInvitePassword" required minlength="6" style="flex:1;">
-          <button type="button" class="btn btn-outline btn-sm" id="btnGenerateInvitePassword" style="flex-shrink:0;">Generate</button>
-        </div>
-      </div>
-      <p class="field-hint">This creates their login and access immediately — share this password with them securely so they can sign in and change it.</p>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-outline" onclick="closeModal('modal-invite-team')">Cancel</button>
-        <button type="submit" class="btn btn-green" id="teamInviteSaveBtn">Create account</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Reset team member password -->
-<div class="modal-overlay" id="modal-reset-password">
-  <div class="modal-box">
-    <div class="modal-title">Reset password</div>
-    <p class="text-muted" id="resetPasswordSubtitle" style="margin-bottom:14px;"></p>
-    <form id="resetPasswordForm">
-      <div class="field">
-        <label>New password *</label>
-        <div style="display:flex;gap:8px;">
-          <input type="text" id="resetPasswordNew" required minlength="6" style="flex:1;">
-          <button type="button" class="btn btn-outline btn-sm" id="btnGenerateResetPassword" style="flex-shrink:0;">Generate</button>
-        </div>
-      </div>
-      <p class="field-hint">Takes effect immediately — share the new password with them securely.</p>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-outline" onclick="closeModal('modal-reset-password')">Cancel</button>
-        <button type="submit" class="btn btn-green" id="resetPasswordSaveBtn">Reset password</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- Assign branch (Phase 3, branch-scoped staff access) -->
-<div class="modal-overlay" id="modal-assign-branch">
-  <div class="modal-box" style="width:min(420px,100%);">
-    <div class="modal-title">Assign branch access</div>
-    <p class="text-muted" id="assignBranchSubtitle" style="margin-bottom:14px;"></p>
-    <input type="hidden" id="assignBranchTargetId">
-    <div class="field">
-      <label>Branch</label>
-      <select id="assignBranchSelect"></select>
-      <p class="field-hint">Restricts this login to one branch's data — vehicles, sales, customers, inquiries, expenses, purchases and employees. Leave on "All branches" to keep them unrestricted.</p>
-    </div>
-    <div class="modal-actions">
-      <button type="button" class="btn btn-outline" onclick="closeModal('modal-assign-branch')">Cancel</button>
-      <button type="button" class="btn btn-green" id="btnConfirmAssignBranch">Save</button>
-    </div>
   </div>
 </div>
 

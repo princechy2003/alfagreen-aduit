@@ -15,8 +15,6 @@ import { loadRc, initRc, onRcChanged, renderRc } from "./rc.js";
 import { renderDashboard } from "./dashboard.js";
 import { initReports, renderReports } from "./reports.js";
 
-import { loadEmployees, initEmployees, renderEmployees } from "./employees.js";
-import { loadTeamAccess, initTeamAccess } from "./teamAccess.js";
 import { loadExpenseCategories, loadExpenses, initExpenses, renderExpenses } from "./expenses.js";
 import { loadPayments, initPayments, renderPayments } from "./payments.js";
 import { loadActivityLog, initActivityLog, renderActivityLog } from "./activityLog.js";
@@ -45,7 +43,6 @@ async function loadAll() {
   if (can("rc")) await loadRc();
   if (can("sales")) await loadPayments();
   if (can("stock")) await loadTransfers();
-  if (can("employees")) await Promise.all([loadEmployees(), loadTeamAccess()]);
   if (can("expenses")) await loadExpenses();
   if (can("purchasing")) await Promise.all([loadSuppliers(), loadPurchases()]);
   if (can("service")) await Promise.all([loadSpareParts(), loadServiceJobs()]);
@@ -61,8 +58,6 @@ async function onAuthenticated() {
   initSales();
   initRc();
   initReports();
-  initEmployees();
-  initTeamAccess();
   initExpenses();
   initPayments();
   initActivityLog();
@@ -93,7 +88,7 @@ async function onAuthenticated() {
   // Switching the active branch re-renders every branch-aware view in place.
   window.addEventListener("branchChanged", () => {
     renderDashboard(); renderImports(); renderTransfers(); renderVehicles(); renderSales(); renderExpenses();
-    renderEmployees(); renderPurchases(); renderReports(); renderInquiries();
+    renderPurchases(); renderReports(); renderInquiries();
     renderSpareParts(); renderServiceJobs(); renderAccounting();
   });
 
@@ -105,7 +100,6 @@ async function onAuthenticated() {
   onPanelShow("sales", renderSales);
   onPanelShow("rc", renderRc);
   onPanelShow("reports", renderReports);
-  onPanelShow("employees", () => { renderEmployees(); });
   onPanelShow("expenses", renderExpenses);
   onPanelShow("payments", renderPayments);
   onPanelShow("activitylog", renderActivityLog);

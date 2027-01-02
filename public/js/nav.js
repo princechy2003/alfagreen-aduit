@@ -47,7 +47,7 @@ export function showPanel(name) {
 }
 
 export function initNav() {
-  document.querySelectorAll(".nav-item, .mobile-nav-item").forEach((el) => {
+  document.querySelectorAll(".nav-item[data-panel], .mobile-nav-item[data-panel]").forEach((el) => {
     el.addEventListener("click", () => showPanel(el.dataset.panel));
   });
 

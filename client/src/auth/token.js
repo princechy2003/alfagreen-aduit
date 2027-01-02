@@ -8,6 +8,14 @@ export function getToken(){
 }
 export function setToken(token){
   memoryToken=token||null;
-  try{localStorage.removeItem(OLD_KEY);if(token)sessionStorage.setItem(TOKEN_KEY,token);else sessionStorage.removeItem(TOKEN_KEY);}catch{}
+  try{
+    localStorage.removeItem(OLD_KEY);
+    if(token)sessionStorage.setItem(TOKEN_KEY,token);
+    else{
+      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem("ag_access_token");
+      localStorage.removeItem("ag_auth_user");
+    }
+  }catch{}
 }
 export function clearToken(){setToken(null);}

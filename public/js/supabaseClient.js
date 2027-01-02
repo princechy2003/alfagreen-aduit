@@ -118,12 +118,14 @@ export const sb = {
       };
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_KEY, JSON.stringify(fullUser));
+      sessionStorage.setItem("ag_v2_session", token);
       return { data: { session: { access_token: token, user: fullUser }, user: fullUser }, error: null };
     },
     async signOut() {
       await api("/api/auth/logout", { method: "POST", body: "{}" });
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
+      sessionStorage.removeItem("ag_v2_session");
       return { error: null };
     },
     async getSession() {

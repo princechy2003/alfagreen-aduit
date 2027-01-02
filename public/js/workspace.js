@@ -8,22 +8,83 @@ export function passwordToggle(scope=document){
   button.setAttribute('aria-label',button.textContent+' password');
  };
 }
+// Same access keys and rules as client/src/navigation.js canOpen().
+export function canOpen(profile,access){
+ const role=profile?.role?.name,roleId=profile?.role_id,owner=role==='Owner',admin=role==='Admin',branch=!!profile?.branch_id;
+ switch(access){
+ case 'all':return true;
+ case 'head':return owner||admin||branch&&roleId==='branch_mgr';
+ case 'owner':return owner;
+ case 'admin':return owner||admin;
+ case 'stock':return owner||((admin||branch)&&profile?.permissions?.includes('stock'));
+ case 'people':return owner||admin||(branch&&(profile?.employee_id||roleId==='branch_mgr'&&profile?.permissions?.includes('employees')));
+ case 'attendance':return owner||admin||branch&&(roleId==='branch_mgr'||!!profile?.employee_id);
+ case 'finance':return owner||branch&&['branch_mgr','accountant'].includes(roleId);
+ default:return false;
+ }
+}
+const DESK_LINKS=[['/','Showroom','all'],['/finance.html','Finance','finance'],['/dealers.html','Dealers','owner']];
+function deskAllowed(profile,key){
+ if(key==='all')return true;
+ if(!profile)return true;
+ if(key==='finance')return canOpen(profile,'finance');
+ if(key==='owner')return canOpen(profile,'owner');
+ return false;
+}
 export function desk(title,subtitle,area){
  const header=document.querySelector('#workspace');
- header.innerHTML='<div class="mast"><div><a href="/" class="ag-logo">Alfa Green</a><nav aria-label="Workspaces"></nav><span class="clock"></span></div></div><div class="intro"><div><small class="overline">EV SHOWROOM / '+area+'</small><h1></h1><p></p></div></div>';
+ header.innerHTML='<div class="mast"><div><a href="/" class="ag-logo">Alfa Green</a><nav aria-label="Workspaces"></nav><span class="clock"></span></div></div><div class="intro"><div><small class="overline">EV SHOWROOM / '+area+'</small><h1></h1><p></p></div></div><nav class="desk-dock" aria-label="Main navigation"></nav><div class="desk-sheet" hidden><button type="button" class="desk-sheet-backdrop" aria-label="Close menu"></button><div class="desk-sheet-panel" role="dialog" aria-modal="true" aria-label="More pages"><div class="desk-sheet-head"><strong>More</strong><button type="button" class="desk-sheet-close" aria-label="Close menu">Close</button></div><nav class="desk-sheet-links" aria-label="More pages"></nav></div></div>';
  header.querySelector('h1').textContent=title;
  header.querySelector('p').textContent=subtitle;
  header.querySelector('.clock').textContent=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'Asia/Kathmandu'}).format(new Date());
- const nav=header.querySelector('nav');
- for(const [href,label] of [['/','Showroom'],['/staff.html','Staff'],['/finance.html','Finance'],['/dealers.html','Dealers']]){
-  if(area==='DEALER'&& !['/','/dealers.html'].includes(href))continue;
+ document.body.classList.add('has-dock');
+ const nav=header.querySelector('.mast nav');
+ const dock=header.querySelector('.desk-dock');
+ const sheet=header.querySelector('.desk-sheet');
+ const sheetLinks=sheet.querySelector('.desk-sheet-links');
+ const moreBtn=document.createElement('button');
+ moreBtn.type='button';moreBtn.className='desk-dock-more';moreBtn.textContent='More';
+ moreBtn.setAttribute('aria-controls','deskMoreSheet');moreBtn.setAttribute('aria-expanded','false');
+ sheet.querySelector('.desk-sheet-panel').id='deskMoreSheet';
+ const logout=document.querySelector('#logout');
+ let lastFocus=null;
+ function link(href,label){
   const a=document.createElement('a');
   a.href=href;a.textContent=label;
   if(location.pathname===href){a.href=location.href;a.setAttribute('aria-current','page')}
-  nav.append(a);
+  return a;
  }
- const logout=document.querySelector('#logout');
- if(logout)nav.append(logout);
+ function close(){
+  sheet.hidden=true;
+  moreBtn.setAttribute('aria-expanded','false');
+  lastFocus?.focus();
+ }
+ moreBtn.onclick=()=>{sheet.hidden=false;moreBtn.setAttribute('aria-expanded','true');lastFocus=moreBtn;sheet.querySelector('.desk-sheet-close').focus()};
+ sheet.querySelector('.desk-sheet-close').onclick=close;
+ sheet.querySelector('.desk-sheet-backdrop').onclick=close;
+ function render(profile){
+  const links=DESK_LINKS.filter(([href,_,key])=>(area!=='DEALER'||['/','/dealers.html'].includes(href))&&deskAllowed(profile,key));
+  nav.replaceChildren();dock.replaceChildren();sheetLinks.replaceChildren();
+  links.forEach(([href,label],index)=>{
+   nav.append(link(href,label));
+   const b=link(href,label);
+   if(index<3)dock.append(b);else sheetLinks.append(b);
+  });
+  dock.append(moreBtn);
+  if(logout&&!logout.hidden){
+   nav.append(logout);
+   const out=document.createElement('button');
+   out.type='button';out.className='desk-sheet-logout';out.textContent=logout.textContent||'Sign out';
+   out.onclick=()=>{close();logout.click()};
+   sheetLinks.append(out);
+  }
+ }
+ render(null);
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!sheet.hidden){event.preventDefault();close()}});
+ if(area!=='DEALER'){
+  const token=localStorage.getItem('ag_access_token');
+  if(token)fetch('/api/auth/me',{headers:{Authorization:'Bearer '+token}}).then(r=>r.ok?r.json():null).then(data=>{if(data?.profile)render(data.profile)}).catch(()=>{});
+ }
 }
 export function tabs(el,items,key){
  const bar=document.createElement('nav');

@@ -4,9 +4,9 @@ desk('Fingerprint attendance','Device synchronization, employee mapping and repo
 const $=s=>document.querySelector(s);const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kathmandu',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const date=today();let current=null,requestId=0;
 async function api(body){
- const token=localStorage.getItem('ag_access_token');if(!token){location.replace('/?desk=staff');throw Error('Sign in first')}
+ const token=localStorage.getItem('ag_access_token')||sessionStorage.getItem('ag_v2_session');if(!token){location.replace('/');throw Error('Sign in first')}
  const response=await fetch('/api/workforce',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(response.status===401){location.replace('/?desk=staff');throw Error('Sign in again')}
+ if(response.status===401){location.replace('/');throw Error('Sign in again')}
  const data=await response.json();if(!response.ok)throw Error(data.error||'Attendance unavailable');return data;
 }
 const labels={complete:'Complete',inactive_employee:'Inactive employee — review',unknown_flag:'Unknown direction',multiple_punches:'Multiple distinct punches — review',missing_in:'Missing check-in',missing_out:'Missing check-out',invalid_sequence:'Invalid sequence',shorter_than_break:'Shorter than configured break'};
