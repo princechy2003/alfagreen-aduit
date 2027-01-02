@@ -1,4 +1,5 @@
 import {useState,type FormEvent} from 'react';
+import brandMark from '../assets/brand-mark.svg';
 import {useAuth} from '../auth/AuthContext.jsx';
 import {eq,query} from '../db';
 import {Badge,Banner,Feedback,Metric,Page,State,Table,formValues,nepalDate,npr,post,useAction,useQuery} from './ui';
@@ -6,19 +7,23 @@ type Sale={id:string,invoice_number:string,sale_price:string,payment_method:stri
 type Vehicle={id:string,model:string,chassis_number:string,selling_price:string,branch_id:string};
 type Customer={id:string,full_name:string,phone:string|null,email:string|null,branch_id?:string};
 const METHOD_LABEL:Record<string,string>={cash:'Cash',bank_transfer:'Bank transfer',emi:'EMI',cheque:'Cheque',other:'Other'};
+function printBrand(w:Window){
+ const image=w.document.createElement('img');image.src=brandMark;image.alt='Alfa Green';image.width=52;image.height=52;image.style.display='block';image.style.marginBottom='12px';w.document.body.prepend(image);
+ w.document.close();void image.decode().catch(()=>{}).then(()=>{if(!w.closed)w.print();});
+}
 function printReceipt(r:{number:string,invoice:string,amount:string,method:string}){
  const w=window.open('','_blank');if(!w)return;
  w.document.title='Internal receipt AG-'+r.number;
  const lines=['Alfa Green — Internal payment receipt','Receipt AG-'+r.number,'Sale reference: '+r.invoice,'Date: '+nepalDate(),'Amount received: '+npr(r.amount),'Method: '+r.method,'Recorded payment; not a statutory tax invoice. Verification pending unless confirmed in Finance.'];
  for(const line of lines){const el=w.document.createElement('p');el.textContent=line;w.document.body.appendChild(el);}
- w.document.close();w.print();
+ printBrand(w);
 }
 function printSaleRecord(s:Sale){
  const w=window.open('','_blank');if(!w)return;
  const esc=(v:unknown)=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]||c));
  w.document.title='Internal sale record '+s.invoice_number;
  w.document.body.innerHTML='<h1>Alfa Green</h1><h2>Internal sale record '+esc(s.invoice_number)+'</h2><p>Not a tax invoice or proof of payment. Official billing is separate.</p><p>Date: '+esc(s.sale_date)+'</p><p>Customer: '+esc(s.customers?.full_name||'')+' · '+esc(s.customers?.phone||'')+'</p><table border="1" cellpadding="8"><tr><th>Model</th><th>Chassis</th><th>Payment</th><th>Amount</th></tr><tr><td>'+esc(s.vehicles?.model||'')+'</td><td>'+esc(s.vehicles?.chassis_number||'')+'</td><td>'+esc(METHOD_LABEL[s.payment_method]||s.payment_method)+'</td><td>NPR '+esc(Number(s.sale_price).toLocaleString('en-NP'))+'</td></tr></table>'+(s.notes?'<p>Notes: '+esc(s.notes)+'</p>':'');
- w.document.close();w.print();
+ printBrand(w);
 }
 export function SalesPage(){
  const [search,setSearch]=useState(''),[adding,setAdding]=useState(false),[receipt,setReceipt]=useState<string>('');

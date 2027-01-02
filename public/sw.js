@@ -7,8 +7,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Alfa Green";
   const options = {
     body: data.body || "",
-    icon: data.icon || "/icon.svg",
-    badge: data.badge || "/icon.svg",
+    icon: data.icon || "/app-icon-192.png?v=2",
+    badge: data.badge || "/app-icon-192.png?v=2",
     tag: data.tag || data.type || "ag-notification",
     data: { url: data.url || "/" },
     requireInteraction: false,

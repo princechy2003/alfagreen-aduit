@@ -421,3 +421,6 @@ tbody tr:hover td{background:var(--forest-50)}
 .journal-line-row{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
 .journal-line-row select,.journal-line-row input{padding:7px 9px;border-radius:var(--r-sm);border:1.5px solid var(--border-md);background:var(--bg-2);color:var(--text);font-size:.82rem}
 @media (max-width:600px){.journal-line-row{grid-template-columns:1fr 1fr}}
+
+/* Canonical Alfa Green showroom mark (no legacy AG initials). */
+.brand-icon{background:url(../public/mark.svg) center/contain no-repeat!important;color:transparent!important;font-size:0!important;flex-shrink:0}

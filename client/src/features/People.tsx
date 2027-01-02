@@ -88,7 +88,7 @@ function EmployeeDetail({id}:{id:string}){
    {tab==='Attendance'&&<section className="card"><h2>Fingerprint mapping</h2><Table headers={['Device PIN','Effective from']} rows={data.mappings.map(m=>[m.pin,m.first_day])} empty={data.mappingAvailable===false?"Device mapping service not initialized":"No fingerprint mapping"}/><div className="button-row"><Link className="btn btn-primary" to={'/attendance?employee='+encodeURIComponent(e.id)}>View attendance report</Link></div></section>}
    {tab==='Salary'&&data.canEdit&&<PrivateStaffPanel key={e.id} employee={e.id}/>}
    {tab==='Work & leave'&&<section className="card"><h2>Work and leave</h2><p>{data.account?'Tasks and leave use the existing linked ERP login.':'Create an employee login before assigning work through the authenticated staff workflow.'}</p><Link className="btn btn-outline" to="/work">Open work and leave</Link></section>}
-   {tab==='Access'&&<><section className="card"><h2>Employee account</h2><dl className="detail-grid"><div><dt>Login</dt><dd>{data.account?'Linked':'Not linked'}</dd></div><div><dt>Role</dt><dd>{data.account?.role||'—'}</dd></div><div><dt>Account status</dt><dd>{data.account?<Badge value={data.account.status}/>:'—'}</dd></div></dl></section>{data.canEdit&&<StaffProvision employee={id} onChanged={result.reload}/>}</>}
+   {tab==='Access'&&<><section className="card"><h2>Employee account</h2><dl className="detail-grid"><div><dt>Login</dt><dd>{data.account?'Linked':'Not linked'}</dd></div><div><dt>Role</dt><dd>{data.account?.role||'—'}</dd></div><div><dt>ERP profile status</dt><dd>{data.account?<Badge value={data.account.status}/>:'—'}</dd></div></dl></section>{data.canEdit&&<StaffProvision employee={id} onChanged={result.reload}/>}</>}
   </>}
  </Page>;
 }

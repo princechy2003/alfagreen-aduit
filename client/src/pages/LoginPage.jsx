@@ -1,4 +1,5 @@
 import { useState } from "react";
+import brandMark from "../assets/brand-mark.svg";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { defaultPath } from "../navigation.js";
@@ -69,7 +70,7 @@ export default function LoginPage() {
   return (
     <main className="auth-page">
       <section className="auth-hero">
-        <div className="brand-mark">AG</div>
+        <img className="brand-mark" src={brandMark} alt="" aria-hidden="true" />
         <p className="eyebrow">ALFA GREEN · EV SHOWROOM ERP</p>
         <h1>
           Stock, sales, RC and finance <em>in one place</em>.
@@ -81,7 +82,7 @@ export default function LoginPage() {
 
       <section className="auth-panel">
         <div className="auth-card">
-          <div className="auth-logo">AG</div>
+          <img className="auth-logo" src={brandMark} alt="" aria-hidden="true" />
           <p className="eyebrow">Alfa Green</p>
           <h2>Welcome back</h2>
           <div className="tabs" role="tablist" aria-label="Sign in type">

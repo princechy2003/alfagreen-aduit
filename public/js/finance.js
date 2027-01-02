@@ -11,6 +11,8 @@ export function printReceipt(el){
   if(!w)throw Error('Allow printing popups');
   w.opener=null;
   w.document.title='Alfa Green receipt';
+  const logo=w.document.createElement('img');logo.src=new URL('/mark.svg?v=2',window.location.origin).href;logo.alt='Alfa Green';logo.width=52;logo.height=52;logo.style.display='block';logo.style.marginBottom='12px';w.document.body.append(logo);
   for(const node of el.children)if(!['BUTTON','FORM'].includes(node.tagName))w.document.body.append(node.cloneNode(true));
-  w.print();
+  w.document.close();
+  void logo.decode().catch(()=>{}).then(()=>{if(!w.closed)w.print();});
 }
