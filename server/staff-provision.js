@@ -14,6 +14,16 @@ const canonical=v=>{const [local,domain]=normal(v).split('@');return ['gmail.com
 const temporaryPassword=()=>Array.from({length:24},()=>String.fromCharCode(97+randomInt(26))).join('');
 function alias(name,code){const local=name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\.|\.$/g,'').slice(0,50).replace(/\.$/,'');return local&&local+'@'+DOMAIN;}
 const known=name=>name&&/[a-z]/i.test(name)&&!/(^device user\b|^unknown\b|^pending\b|^staff \d|^employee \d)/i.test(name.trim());
+// Only existing, recognized roles can be reviewed. Never create or expand access.
+const reviewRoles={owner:'Owner',branch_mgr:'Branch Manager',accountant:'Accountant',sales_exec:'Sales Executive',service_advisor:'Service Advisor',purchasing:'Purchasing Officer'};
+const validExistingRoles=(link,extras)=>{
+ const ids=[link.role_id,...extras.map(x=>x.role_id)];
+ return new Set(ids).size===ids.length&&link.role_name===reviewRoles[link.role_id]&&extras.every(x=>x.name===reviewRoles[x.role_id])&&(
+  link.role_id==='owner'?extras.length===0:ids.every(id=>operational.includes(id))&&primaryFor(ids)===link.role_id);
+};
+const matchingIdentity=(e,link,u)=>!!(u&&known(e.full_name)&&normal(e.full_name)===normal(link.full_name)&&normal(e.full_name)===normal(u.full_name)&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)&&normal(u.email)===normal(link.email));
+const sameIds=(a,b)=>Array.isArray(b)&&a.length===b.length&&b.every(x=>typeof x==='string')&&JSON.stringify([...a].sort())===JSON.stringify([...b].sort());
+const supportedHash=hash=>/^(?:sha256\+bcrypt:)?\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$/.test(String(hash||''));
 function authorized(a){fail(a?.userId&&(a.isOwner||a.roleName==='Admin')&&a.profile?.status==='active'&&!a.suspended);}
 async function plan(q,a,now=Date.now()){
  authorized(a);
@@ -33,15 +43,18 @@ async function plan(q,a,now=Date.now()){
    const effective=[link.role_id,...extras.map(x=>x.role_id)];
    const uniqueLink=profiles.filter(p=>p.employee_id===e.id).length===1;
    const activeOperational=!!(uniqueLink&&u&&Number(u.is_active)&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation&&effective.every(id=>operational.includes(id))&&primaryFor(effective)===link.role_id&&link.role_name&&!['Owner','Admin','Staff Self Service'].includes(link.role_name)&&extras.every(x=>x.name&&!['Owner','Admin','Staff Self Service'].includes(x.name)));
+   const reviewedIdentity=uniqueLink&&matchingIdentity(e,link,u)&&validExistingRoles(link,extras);
+   const reviewable=!!(a.isOwner&&e.status==='active'&&activation&&reviewedIdentity&&u.id!==a.userId);
+   const activeOwner=!!(reviewedIdentity&&link.role_id==='owner'&&Number(u.is_active)&&!activation);
    const activeStaff=!!(uniqueLink&&!extras.length&&u&&Number(u.is_active)&&link.role_id===role&&link.role_name==='Staff Self Service'&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation);
    // A prepared profile may have been marked Active independently of users.is_active.
    // The invitation and identity, branch, role, and unique link must still match.
    const prepared=!!(uniqueLink&&!extras.length&&activation&&u&&link.role_id===role&&link.role_name==='Staff Self Service'&&['active','suspended'].includes(link.status)&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&known(e.full_name)&&known(u.full_name));
    const pending=prepared&&!Number(u.is_active);
    const recovery=prepared&&!!Number(u.is_active);
-   const state=e.status!=='active'?'inactive':pending?'pending_activation':recovery?'recovery_required':activeStaff?'active_staff':activeOperational?'active_operational':activation?'linked_review':'already_linked';
-   const reason=!activation?undefined:pending?'Prepared login is still disabled; it can be enabled.':recovery?'Unresolved setup record on an enabled login. Explicit password reset required.':!uniqueLink?'Duplicate employee account links.':!u?'Missing login record.':link.role_id!==role?'Role changed after preparation; review separately.':link.branch_id!==e.branch_id?'Employee and login branches do not match.':normal(u.email)!==normal(link.email)?'Login and profile email do not match.':'Identity or role configuration requires review.';
-   return {...e,alias:visible?link.email:null,state,...(visible&&reason?{reason}:{}),...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
+   const state=e.status!=='active'?'inactive':pending?'pending_activation':recovery?'recovery_required':activeStaff?'active_staff':activeOperational?'active_operational':activeOwner?'active_owner':activation?'linked_review':'already_linked';
+   const reason=!activation?undefined:pending?'Prepared login is still disabled; it can be enabled.':recovery?'Unresolved setup record on an enabled login. Explicit password reset required.':!uniqueLink?'Duplicate employee account links.':!u?'Missing login record.':link.role_id!==role?(reviewable?(Number(u.is_active)?'Existing login enabled. Confirm and remove the obsolete setup record without changing credentials.':'Existing login disabled. Owner may review the original assigned credential. See expiry before confirming.'):'Role changed after preparation; identity or access requires separate review.'):link.branch_id!==e.branch_id?'Employee and login branches do not match.':normal(u.email)!==normal(link.email)?'Login and profile email do not match.':'Identity or role configuration requires review.';
+   return {...e,alias:visible?link.email:null,state,...(visible&&reason?{reason}:{}),...(reviewable?{reviewable:true,reviewDisabled:!Number(u.is_active),reviewExpired:Number(activation.expires_at)<=Math.floor(now/1000)}:{}),...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
   }
   if(e.status!=='active')return {...e,alias:null,state:'inactive'};
   if(!known(e.full_name)||!proposed)return {...e,alias:null,state:'identity_review'};
@@ -85,6 +98,42 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false,
  await q('DELETE FROM erp_v2_sessions WHERE user_id=?',[userId]);
  await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'staff_login_issued','employees',employeeId,['active_staff','active_operational','recovery_required'].includes(candidate.state)?'Employee login password reset; sessions revoked':'Staff-only login enabled; assigned password issued']);
  return {employee:employee.full_name,alias:candidate.alias,password};
+}
+// Explicit Owner-only confirmation for a prepared login whose existing role
+// was changed outside provisioning. Retain the current password, or migrate a
+// still-valid original invitation for a disabled account. Never reset passwords.
+async function reviewPrepared(q,a,b,hashPassword,now=Date.now()){
+ authorized(a);fail(a.isOwner,'Only the Owner can confirm changed-role logins');
+ fail(typeof b?.employee==='string'&&b.employee.length>0&&b.employee.length<=128,'Select employee',400);
+ const [e]=await q("SELECT e.id,e.full_name,e.status,e.branch_id,b.status AS branch_status FROM employees e JOIN branches b ON b.id=e.branch_id WHERE e.id=? AND e.deleted_at IS NULL FOR UPDATE",[b.employee]);
+ fail(e?.status==='active'&&e.branch_status==='active','Active employee and branch required',409);
+ const links=await q("SELECT p.id,p.auth_user_id,p.full_name,p.email,p.role_id,p.status,p.branch_id,r.name AS role_name FROM user_profiles p LEFT JOIN roles r ON r.id=p.role_id WHERE p.employee_id=? FOR UPDATE",[e.id]);
+ fail(links.length===1,'Resolve employee account links first',409);
+ const link=links[0];
+ fail(link.auth_user_id&&link.auth_user_id!==a.userId,'You cannot review your own account here',403);
+ const [u]=await q("SELECT id,email,full_name,is_active,password_hash FROM users WHERE id=? FOR UPDATE",[link.auth_user_id]);
+ fail(matchingIdentity(e,link,u),'Employee name, login, branch or active profile does not match; no changes made',409);
+ const extras=await q("SELECT ep.role_id,r.name FROM erp_profile_roles ep LEFT JOIN roles r ON r.id=ep.role_id WHERE ep.profile_id=? FOR UPDATE",[link.id]);
+ fail(validExistingRoles(link,extras)&&sameIds([link.role_id,...extras.map(x=>x.role_id)],b.expectedRoles),'Existing roles changed or are unsupported; refresh and review',409);
+ const [activation]=await q("SELECT user_id,employee_id,code_hash,expires_at FROM staff_activation WHERE user_id=? FOR UPDATE",[u.id]);
+ fail(activation?.employee_id===e.id,'No matching setup record to review',409);
+ const isEnabled=Number(u.is_active)===1;
+ fail(typeof b.expectedDisabled==='boolean'&&b.expectedDisabled===!isEnabled,'Account status changed; refresh and review',409);
+ if(!isEnabled)fail(b.enable===true,'Explicit confirmation of the existing account activation is required',409);
+ const [backup]=await q("SELECT user_id FROM staff_login_migration_backup WHERE user_id=? FOR UPDATE",[u.id]);
+ if(isEnabled){
+  fail(supportedHash(u.password_hash),'Existing password is not in a supported format. No changes made.',409);
+ }else{
+  fail(!backup&&Number(activation.expires_at)>Math.floor(now/1000)&&/^[a-f0-9]{64}$/.test(String(activation.code_hash||'')),'Original setup credential is expired or cannot safely be preserved. No changes made.',409);
+ }
+ if(!backup)await q("INSERT INTO staff_login_migration_backup (user_id,employee_id,prior_password_hash,prior_code_hash,prior_expires_at) VALUES (?,?,?,?,?)",[u.id,e.id,u.password_hash,activation.code_hash,activation.expires_at]);
+ if(!isEnabled){
+  await q('UPDATE users SET password_hash=?,is_active=1 WHERE id=?',[MIGRATED_PREFIX+await hashPassword(activation.code_hash),u.id]);
+  await q('DELETE FROM erp_v2_sessions WHERE user_id=?',[u.id]);
+ }
+ await q('DELETE FROM staff_activation WHERE user_id=? AND employee_id=?',[u.id,e.id]);
+ await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'employee_login_reviewed','employees',e.id,'Existing '+[link.role_id,...extras.map(x=>x.role_id)].join(', ')+' login confirmed; '+(isEnabled?'current password unchanged':'original assigned password retained; login enabled')]);
+ return {ok:true,enabled:!isEnabled,employee:e.full_name,alias:u.email};
 }
 // Shared, narrowly scoped lookup for initial sign-in and one-time activation.
 async function pendingRow(q,email,lock=false){
@@ -144,8 +193,9 @@ function mount(app,auth,active,pool,hashPassword,verifyPassword){
  const v2=(req,res,next)=>req.v2Session?next():res.status(401).json({error:'Sign in using the V2 portal'});
  app.get('/api/v2/staff-provision',auth,active,v2,route((q,r)=>plan(q,r.access),false));
  app.post('/api/v2/staff-provision',auth,active,v2,route(async(q,r)=>{if(Array.isArray(r.body.employees)){authorized(r.access);const ids=[...new Set(r.body.employees)];fail(ids.length>=1&&ids.length<=50&&ids.every(x=>typeof x==='string'&&x.length<=128),'Select 1–50 employees',400);const issued=[];const reset=r.body.reset===true;for(const id of ids.sort())issued.push(await provision(q,r.access,id,hashPassword,Date.now(),reset,reset));return {issued};}return provision(q,r.access,r.body.employee,hashPassword,Date.now(),r.body.reset===true);},true));
+ app.post('/api/v2/staff-review',auth,active,v2,route((q,r)=>reviewPrepared(q,r.access,r.body,hashPassword),true));
  app.post('/api/v2/staff-password',auth,active,v2,(req,res,next)=>{
   if(!limiter.attempt(req.ip||'unknown',req.access.email||'invalid'))return res.status(429).json({error:'Too many password-change attempts. Try again later.'});next();
  },route((q,r)=>changeOwnPassword(q,r.access,r.body,hashPassword,verifyPassword),true));
 }
-module.exports={mount,plan,provision,enablePrepared,changeOwnPassword,validateNewPassword,alias,known,MIGRATED_PREFIX};
+module.exports={mount,plan,provision,reviewPrepared,enablePrepared,changeOwnPassword,validateNewPassword,alias,known,MIGRATED_PREFIX};
