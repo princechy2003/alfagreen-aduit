@@ -48,7 +48,9 @@ async function check(){
   const issued=await ok('/api/v2/staff-provision',{employee},admin.token);
   const initial=await ok('/api/auth/login',{email:issued.alias,password:issued.password,client:'v2'});
   assert.equal(initial.profile.employee_id,employee);assert.equal(initial.profile.status,'active');
-  assert.equal((await call('/api/auth/login',{email:issued.alias,password:issued.password})).status,403);
+  const unflagged=await ok('/api/auth/login',{email:issued.alias,password:issued.password});
+  assert.equal(unflagged.landing,'/my-profile');assert.equal((await call('/api/v2/employees',undefined,unflagged.token)).data.rows.every(r=>r.id===employee),true);
+  assert.equal((await call('/api/v2/service',undefined,unflagged.token)).status,403);
   assert.equal((await call('/api/v2/staff-provision',{employee},admin.token)).status,409);
   const replacement=await ok('/api/v2/staff-provision',{employee,reset:true},admin.token);
   assert.notEqual(issued.password,replacement.password);

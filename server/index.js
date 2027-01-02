@@ -387,7 +387,7 @@ app.post('/api/create-backup', authenticate, requireRole('Owner', 'Admin'), requ
     if (req.access.branchId) {
       return branchDenied(res, 'full backup is only available to users with access to all branches');
     }
-    const tables = ['branches','roles','permissions','role_permissions','suppliers','employees','user_profiles','customers','vehicles','purchases','purchase_items','sales','payments','payment_history','expenses','expense_categories','service_jobs','service_job_parts','spare_parts','rc_records','inquiries','customer_documents','inventory_transfers','settings','activity_logs','staff_salary_terms','staff_salary_periods','staff_salary_payments'];
+    const tables = ['branches','roles','permissions','role_permissions','suppliers','employees','user_profiles','customers','vehicles','purchases','purchase_items','sales','payments','payment_history','expenses','expense_categories','service_jobs','service_job_parts','service_job_details','service_outside_parts','spare_parts','spare_part_transactions','rc_records','inquiries','customer_documents','inventory_transfers','settings','activity_logs','staff_salary_terms','staff_salary_periods','staff_salary_payments'];
     if (req.access.isOwner) tables.push('import_shipments','import_units','dealer_units','dealer_payments');
     const backup = {};
     if (req.access.isOwner) backup.dealers = await query('SELECT id,company,location,email,active FROM dealers');

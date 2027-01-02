@@ -3,7 +3,7 @@ const {randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
 const {ensureSchema}=require('../server/init-schema');
 const {pool,query}=require('../server/db');
-const {signToken}=require('../server/auth');
+const {signV2Token}=require('../server/auth');
 const {today}=require('../server/dealers');
 async function check(){
   assert.equal(process.env.MARIADB_DATABASE,'alfa_ci');
@@ -26,7 +26,7 @@ async function check(){
   let browser;
   try{
     const url='http://127.0.0.1:'+server.address().port;
-    const token=signToken(owner.id);
+    const token=await signV2Token(owner.id);
     const post=async(body)=>fetch(url+'/api/finance',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
     assert.equal((await (await fetch(url+'/api/health')).json()).ok,true);
     assert.equal((await post({action:'open',branch:'branch_itahari',opening:'10'})).status,200);
@@ -42,12 +42,14 @@ async function check(){
     const page=await browser.newPage({viewport:{width:390,height:844}});
     page.on('pageerror',e=>console.error(e.message));
     page.on('response',r=>{if(!r.ok()) console.error(r.status(),new URL(r.url()).pathname)});
-    await page.addInitScript(t=>localStorage.setItem('ag_access_token',t),token);
-    await page.goto(url+'/finance.html');
+    await page.addInitScript(t=>sessionStorage.setItem('ag_v2_session',t),token);
+    await page.goto(url+'/finance');
     await page.waitForLoadState('networkidle');
     console.log((await page.locator('body').innerText()).slice(0,1200));
-    await page.click('.tab[data-tab="receipts"]');
-    await page.getByText('AG-'+data.receipts[0].number,{exact:true}).waitFor({timeout:10000});
+    await page.getByRole('heading',{name:'Internal receipts',exact:true}).waitFor({timeout:20000});
+    await page.getByText(data.receipts[0].number,{exact:true}).waitFor({timeout:10000});
+    require('node:fs').mkdirSync('ui-checks',{recursive:true});
+    await page.screenshot({path:'ui-checks/finance-mobile.png',fullPage:true});
     console.log('Schema, upgrade, concurrent collections, payment trigger and mobile-width screens passed');
   }finally{await browser?.close();server.close()}
 }
