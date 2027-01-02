@@ -28,6 +28,38 @@ if (!PASSWORD) {
 }
 
 const TOP_DIRS = ['server', 'public'];
+const HEALTH_URL = process.env.DEPLOY_HEALTH_URL || 'https://alfa.jagannathconstructionnepal.com/api/health';
+const RESTART_ATTEMPTS = 3;
+const HEALTH_WAIT_MS = 120000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function writeRestart(client, appRoot) {
+  const restartDir = remoteJoin(appRoot, 'server', 'tmp');
+  await client.ensureDir(restartDir);
+  await client.uploadFrom(
+    Readable.from([`restart ${new Date().toISOString()}\n`]),
+    'restart.txt'
+  );
+}
+
+async function waitHealthy(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let last = 'no response';
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(HEALTH_URL, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      const text = await res.text();
+      last = `${res.status} ${text.replace(/\s+/g, ' ').slice(0, 120)}`;
+      let data = null;
+      try { data = JSON.parse(text); } catch { data = null; }
+      if (res.ok && data && data.ok === true) return { ok: true, last };
+    } catch (err) {
+      last = err.message;
+    }
+    await sleep(5000);
+  }
+  return { ok: false, last };
+}
 
 function ghError(title, message) {
   const clean = String(message).replace(/[\r\n]+/g, ' ').trim();
@@ -143,15 +175,27 @@ async function main() {
     }
 
     // Passenger restarts the cPanel Node.js app when tmp/restart.txt changes.
-    const restartDir = remoteJoin(appRoot, 'server', 'tmp');
-    await client.ensureDir(restartDir);
-    await client.uploadFrom(
-      Readable.from([`restart ${new Date().toISOString()}\n`]),
-      'restart.txt'
-    );
-
-    console.log('Upload complete. The Node.js app was asked to restart.');
-    console.log('Check: https://alfa.jagannathconstructionnepal.com/api/config');
+    // Verify health after the restart. Retry the restart if the app stays down.
+    let healthy = false;
+    let last = '';
+    for (let attempt = 1; attempt <= RESTART_ATTEMPTS; attempt += 1) {
+      await writeRestart(client, appRoot);
+      console.log(`Upload complete. Restart requested (attempt ${attempt}/${RESTART_ATTEMPTS}). Waiting for ${HEALTH_URL} ...`);
+      const result = await waitHealthy(HEALTH_WAIT_MS);
+      last = result.last;
+      if (result.ok) {
+        healthy = true;
+        console.log(`App health check passed: ${last}`);
+        break;
+      }
+      console.warn(`App not healthy yet: ${last}`);
+    }
+    if (!healthy) {
+      ghError('App did not restart', `Files uploaded, but ${HEALTH_URL} did not return ok (${last}). In cPanel, open the Node.js app and press Restart. Then check the app error log.`);
+      console.error(`App health check failed: ${last}`);
+      process.exitCode = 1;
+      return;
+    }
   } catch (err) {
     const message = err && err.message ? err.message : String(err);
     const code = err && err.code ? err.code : '';
