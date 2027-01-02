@@ -48,7 +48,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     const result = await api("/api/auth/login", {
       method: "POST",
-      body: { email, password },
+      body: { email, password, client: "v2" },
     });
     if (!result.token) throw new Error("Invalid login response from server.");
     if (!result.profile) {
