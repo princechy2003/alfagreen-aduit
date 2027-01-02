@@ -14,7 +14,7 @@ function server(){
 let win;
 function start(){
   const dev=!app.isPackaged,origin=server();
-  win=new BrowserWindow({width:1280,height:800,webPreferences:{
+  win=new BrowserWindow({width:1280,height:800,icon:path.join(__dirname,"../build/icon.png"),webPreferences:{
     ...(dev?{preload:path.join(__dirname,'preload.js')}:{}),
     sandbox:true,contextIsolation:true,nodeIntegration:false
   }});

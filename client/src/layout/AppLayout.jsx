@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import brandMark from "../assets/brand-mark.svg";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { LEGACY_APP_URL, NAV_GROUPS, canOpen } from "../navigation.js";
@@ -71,7 +72,7 @@ export default function AppLayout() {
 
       <aside className={`sidebar ${menuOpen ? "is-open" : ""}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark small">AG</div>
+          <img className="brand-mark small" src={brandMark} alt="" aria-hidden="true" />
           <div>
             <strong>Alfa Green</strong>
             <span>EV Showroom ERP</span>
@@ -123,6 +124,7 @@ export default function AppLayout() {
             >
               ☰
             </button>
+            <img className="topbar-brand-mark" src={brandMark} alt="" aria-hidden="true" />
             <div>
               <p className="eyebrow">Alfa Green ERP</p>
               <strong>{today}</strong>

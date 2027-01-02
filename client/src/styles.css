@@ -83,16 +83,13 @@ a { color: inherit; }
 .brand-mark {
   width: 54px;
   height: 54px;
-  border-radius: 15px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, var(--green-400), var(--gold-400));
-  color: var(--forest-950);
-  font-weight: 900;
-  letter-spacing: -0.04em;
+  display: block;
+  object-fit: contain;
+  flex: none;
   margin-bottom: 30px;
 }
-.brand-mark.small { width: 40px; height: 40px; border-radius: 12px; margin: 0; font-size: 0.86rem; }
+.brand-mark.small { width: 40px; height: 40px; margin: 0; }
+.topbar-brand-mark { display: none; width: 32px; height: 32px; object-fit: contain; flex: none; }
 .auth-hero h1 {
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(2.1rem, 4.2vw, 4rem);
@@ -132,12 +129,9 @@ a { color: inherit; }
 .auth-logo {
   width: 44px;
   height: 44px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  background: var(--forest-800);
-  color: var(--gold-400);
-  font-weight: 900;
+  display: block;
+  object-fit: contain;
+  flex: none;
   margin-bottom: 22px;
 }
 .auth-card .eyebrow { color: var(--green-500); }
@@ -434,3 +428,6 @@ summary{cursor:pointer;font-weight:650;margin:14px 0}
   .more-sheet-link.active{background:#e4f5e0;color:#145d3d}
   .more-sheet-logout{margin-top:4px}
 }
+
+@media(max-width:760px){.topbar-brand-mark{display:block}.topbar-left{gap:8px}}
+@media(max-width:360px){.topbar-brand-mark{width:26px;height:26px}.topbar-left{gap:6px}}
