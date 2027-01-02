@@ -63,7 +63,7 @@ async function check(){
   assert.equal((await call('/api/v2/staff/me',undefined,next.token)).status,401);
   const staff=await ok('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'});
   assert.equal(staff.profile.role_id,'staff_self');assert.equal(staff.profile.employee_id,employee);assert.deepEqual(staff.profile.permissions,[]);
-  assert.equal((await call('/api/auth/login',{email:issued.alias,password:newPassword})).status,403);
+  const noClient=await ok('/api/auth/login',{email:issued.alias,password:newPassword});assert.equal(noClient.landing,'/my-profile');assert.equal((await call('/api/v2/staff/'+other,undefined,noClient.token)).status,404);
   const now=new Date(Date.now()+345*60000).toISOString().slice(0,10),month=now.slice(0,7);
   const past=new Date(Date.now()+345*60000-2*86400000).toISOString().slice(0,10);
   const punches=[{pin:'100',local:past+'T08:00:00',flag:0},{pin:'100',local:past+'T08:00:08',flag:0},{pin:'100',local:past+'T17:30:00',flag:1},{pin:'101',local:past+'T09:00:00',flag:0},{pin:'101',local:past+'T17:30:00',flag:1}];

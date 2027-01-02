@@ -47,10 +47,18 @@ async function check(){
     await page.waitForLoadState('networkidle');
     console.log((await page.locator('body').innerText()).slice(0,1200));
     await page.getByRole('heading',{name:'Internal receipts',exact:true}).waitFor({timeout:20000});
-    await page.getByText(data.receipts[0].number,{exact:true}).waitFor({timeout:10000});
+    await page.getByRole('row').filter({hasText:'CI-001'}).getByRole('cell',{name:String(data.receipts[0].number),exact:true}).first().waitFor({timeout:10000});
     require('node:fs').mkdirSync('ui-checks',{recursive:true});
     await page.screenshot({path:'ui-checks/finance-mobile.png',fullPage:true});
-    console.log('Schema, upgrade, concurrent collections, payment trigger and mobile-width screens passed');
+    await query("INSERT INTO vehicles(id,chassis_number,model,branch_id) VALUES ('test-sale-v','CI-002','Fixture sale vehicle','branch_itahari')");
+    const saleBody={vehicle_id:'test-sale-v',customer_id:'test-c',sale_price:1234,payment_method:'cash',sale_date:today()};
+    const sale=await fetch(url+'/api/create-sale',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(saleBody)});
+    const sold=await sale.json();assert.equal(sale.status,200,JSON.stringify(sold));
+    assert.equal((await query("SELECT status FROM vehicles WHERE id='test-sale-v'"))[0].status,'sold');
+    assert.equal(Number((await query('SELECT remaining_amount FROM payments WHERE sale_id=?',[sold.id]))[0].remaining_amount),1234);
+    assert.equal((await query('SELECT COUNT(*) n FROM rc_records WHERE sale_id=?',[sold.id]))[0].n,1);
+    const duplicate=await fetch(url+'/api/create-sale',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(saleBody)});assert.equal(duplicate.status,409);
+    console.log('Schema, upgrade, concurrent collections, real sale/stock/RC trigger and mobile-width React finance passed');
   }finally{await browser?.close();server.close()}
 }
 check().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>pool.end());

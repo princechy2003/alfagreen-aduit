@@ -252,6 +252,8 @@ app.post('/api/create-sale', authenticate, requirePermission('sales'), async (re
   try {
     const { vehicle_id, customer_id, sale_price, payment_mode, payment_method, notes, salesperson, sale_date, branch_id, inquiry_id } = req.body || {};
     const mode = payment_mode || payment_method || 'cash';
+    const amount=String(sale_price??''),date=sale_date||new Date(Date.now()+345*60000).toISOString().slice(0,10);
+    if(!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(amount)||Number(amount)<=0||!['cash','bank_transfer','emi','cheque','other'].includes(mode)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return res.status(400).json({error:'Enter valid price, payment method and date'});
     await conn.beginTransaction();
     // validate vehicle
     const [vRows] = await conn.execute('SELECT * FROM vehicles WHERE id = ? FOR UPDATE', [vehicle_id]);
@@ -265,14 +267,14 @@ app.post('/api/create-sale', authenticate, requirePermission('sales'), async (re
       await conn.rollback();
       return branchDenied(res);
     }
-    if (v.branch_id === HQ || (branch_id && branch_id !== v.branch_id)) {
+    if (!v.branch_id || v.branch_id === HQ || (branch_id && branch_id !== v.branch_id)) {
       await conn.rollback();
       return branchDenied(res, 'Sell only from the vehicle showroom');
     }
     if (v.status !== 'available') { await conn.rollback(); return res.status(409).json({ error: `Vehicle not available (${v.status})` }); }
     const [cRows] = await conn.execute('SELECT * FROM customers WHERE id = ?', [customer_id]);
     if (!cRows.length) { await conn.rollback(); return res.status(404).json({ error: 'Customer not found' }); }
-    if (req.access.branchId && cRows[0].branch_id !== req.access.branchId) {
+    if (cRows[0].branch_id !== v.branch_id) {
       await conn.rollback();
       return branchDenied(res);
     }
@@ -288,7 +290,7 @@ app.post('/api/create-sale', authenticate, requirePermission('sales'), async (re
     const [invRows] = await conn.execute('SELECT COUNT(*) AS n FROM sales');
     const invNum = `AG-${String((invRows[0].n || 0) + 1).padStart(4, '0')}`;
     const id = 'sale_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-    const sd = sale_date || new Date().toISOString().slice(0, 10);
+    const sd = date;
     const bid = req.access.branchId || branch_id || v.branch_id;
     await conn.execute('INSERT INTO sales (id, vehicle_id, customer_id, inquiry_id, sale_price, payment_method, notes, salesperson, branch_id, created_by, sale_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       [id, vehicle_id, customer_id, inquiry_id || null, sale_price, mode, notes || null, salesperson || null, bid, req.userId, sd]);
