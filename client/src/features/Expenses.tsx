@@ -1,6 +1,6 @@
 import {useState,type FormEvent} from 'react';
 import {useAuth} from '../auth/AuthContext.jsx';
-import {eq,isNull} from '../db';
+import {isNull} from '../db';
 import {Banner,Feedback,Metric,Page,State,Table,formValues,nepalDate,npr,post,useAction,useQuery} from './ui';
 type Expense={id:string,expense_date:string,category_id:string|null,description:string|null,amount:string,branch_id:string|null,created_by_name:string|null,expense_categories?:{name:string}|null};
 type Category={id:string,name:string,sort_order:number};

@@ -10,8 +10,7 @@ function VehicleForm({vehicle,customers,onDone,onCancel,isOwner}:{vehicle?:Vehic
  async function save(e:FormEvent<HTMLFormElement>){
   e.preventDefault();const f=formValues(e);
   const payload:Record<string,unknown>={motor_number:f.motor_number||null,registration_number:f.registration_number||null,model:String(f.model||'').trim(),variant:f.variant||'',color:f.color||'',battery_capacity:f.battery_capacity||'',motor_power:f.motor_power||'',manufacture_year:Number(f.manufacture_year)||null,selling_price:Number(f.selling_price||0),notes:f.notes||''};
-  if(isOwner){payload.chassis_number=String(f.chassis_number||'').trim();payload.purchase_price=Number(f.purchase_price||0);}
-  if(!vehicle){payload.chassis_number=String(f.chassis_number||'').trim();payload.purchase_price=Number(f.purchase_price||0);}
+  if(!vehicle||isOwner){payload.chassis_number=String(f.chassis_number||'').trim();payload.purchase_price=Number(f.purchase_price||0);}
   const ok=await action.run(()=>vehicle?query({table:'vehicles',update:payload,filters:[eq('id',vehicle.id)]}):query({table:'vehicles',insert:payload}),vehicle?'Vehicle updated':'Vehicle added');
   if(ok)onDone();
  }

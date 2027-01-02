@@ -1,6 +1,6 @@
 import {useState,type FormEvent} from 'react';
 import {eq,query} from '../db';
-import {Badge,Banner,Feedback,Metric,Page,State,Table,formValues,useAction,useQuery} from './ui';
+import {Badge,Banner,Feedback,Metric,Page,State,Table,formValues,nepalDate,useAction,useQuery} from './ui';
 type Rc={id:string,sale_id:string,vehicle_id:string|null,registration_number:string|null,bluebook_number:string|null,pass_type:string,rc_status:string,rc_fee:string|null,transferred_to_name:string|null,tax_paid_until:string|null,insurance_expiry:string|null,completed_date:string|null,notes:string|null,sales?:{invoice_number:string,sale_date:string,customers?:{full_name:string,phone:string|null}|null,vehicles?:{model:string,chassis_number:string,motor_number:string|null,registration_number:string|null}|null}|null};
 const PASS:Record<string,string>={required:'Pass required',completed:'Pass completed',not_required:'Pass not required'};
 function statusFor(passType:string){return passType==='required'?'pending':'completed';}
@@ -12,14 +12,14 @@ export function RcPage(){
  const totals={pending:(res.data||[]).filter(r=>r.rc_status==='pending').length,completed:(res.data||[]).filter(r=>r.rc_status==='completed').length};
  async function updatePass(r:Rc,pass_type:string){
   const rc_status=statusFor(pass_type);
-  void action.run(()=>query({table:'rc_records',update:{pass_type,rc_status,completed_date:rc_status==='completed'?(r.completed_date||new Date().toISOString().slice(0,10)):null},filters:[eq('id',r.id)]}),'RC status updated');
+  void action.run(()=>query({table:'rc_records',update:{pass_type,rc_status,completed_date:rc_status==='completed'?(r.completed_date||nepalDate()):null},filters:[eq('id',r.id)]}),'RC status updated');
  }
  async function saveDetail(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!editing)return;const f=formValues(e);
   const pass_type=String(f.pass_type||'required'),rc_status=statusFor(pass_type);
   const registration_number=String(f.registration_number||'').trim()||null;
   await action.run(async()=>{
-   await query({table:'rc_records',update:{registration_number,bluebook_number:String(f.bluebook_number||'').trim()||null,rc_fee:f.rc_fee?Number(f.rc_fee):null,transferred_to_name:String(f.transferred_to_name||'').trim()||null,tax_paid_until:f.tax_paid_until||null,insurance_expiry:f.insurance_expiry||null,pass_type,rc_status,completed_date:rc_status==='completed'?(editing.completed_date||new Date().toISOString().slice(0,10)):null,notes:String(f.notes||'').trim()||null},filters:[eq('id',editing.id)]});
+   await query({table:'rc_records',update:{registration_number,bluebook_number:String(f.bluebook_number||'').trim()||null,rc_fee:f.rc_fee?Number(f.rc_fee):null,transferred_to_name:String(f.transferred_to_name||'').trim()||null,tax_paid_until:f.tax_paid_until||null,insurance_expiry:f.insurance_expiry||null,pass_type,rc_status,completed_date:rc_status==='completed'?(editing.completed_date||nepalDate()):null,notes:String(f.notes||'').trim()||null},filters:[eq('id',editing.id)]});
    if(registration_number&&editing.vehicle_id&&editing.sales?.vehicles&&!editing.sales.vehicles.registration_number){
     try{await query({table:'vehicles',update:{registration_number},filters:[eq('id',editing.vehicle_id)]});}catch{/* sold vehicle plate stays optional here */}
    }

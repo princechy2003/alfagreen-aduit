@@ -8,20 +8,17 @@ type LedgerRow={entry_id:string,entry_date:string,entry_number:string,entry_desc
 type PnLRow={account_name:string,account_type:string,total:string};
 type BsRow={account_code:string,account_name:string,account_type:string,balance:string};
 type Closing={id:string,period_type:string,period_start:string,period_end:string,total_income:string,total_expense:string,net_profit:string,cash_balance:string,bank_balance:string,branch_id:string|null,closed_by:string|null,closed_at:string};
-type Branch={id:string,name:string};
 type Line={account_id:string,debit:string,credit:string};
 const TABS=[['overview','Overview'],['journal','Journal'],['ledger','Ledger'],['cash','Cash & bank'],['pnl','Profit & loss'],['bs','Balance sheet'],['closings','Closings']] as const;
 function monthStart(){return nepalDate().slice(0,7)+'-01';}
 function Overview(){
  const [start,setStart]=useState(monthStart()),[end,setEnd]=useState(nepalDate()),[asOf,setAsOf]=useState(nepalDate());
  const [data,setData]=useState<{pnl:PnLRow[],bs:BsRow[],error:string,loaded:boolean}>({pnl:[],bs:[],error:'',loaded:false});
- const [rev,setRev]=useState(0);
- const action=useAction(()=>{});
  async function load(){
   setData(d=>({...d,error:''}));
   try{
    const [pnl,bs]=await Promise.all([rpc<PnLRow[]>('fn_profit_and_loss',{p_start:start,p_end:end,p_branch_id:null}),rpc<BsRow[]>('fn_balance_sheet',{p_as_of:asOf,p_branch_id:null})]);
-   setData({pnl,bs,error:'',loaded:true});setRev(r=>r+1);
+   setData({pnl,bs,error:'',loaded:true});
   }catch(e){setData({pnl:[],bs:[],error:(e as Error).message,loaded:true});}
  }
  const income=(data.pnl||[]).filter(r=>r.account_type==='income').reduce((s,r)=>s+Number(r.total||0),0);
@@ -30,8 +27,8 @@ function Overview(){
  const liab=(data.bs||[]).filter(r=>r.account_type==='liability').reduce((s,r)=>s+Number(r.balance||0),0);
  const equity=(data.bs||[]).filter(r=>r.account_type==='equity').reduce((s,r)=>s+Number(r.balance||0),0);
  return <><section className="card"><h2>Profit & loss and balance sheet</h2>
-  <div className="form-grid"><label>P&L from<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>P&L to<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label><label>Balance sheet as of<input type="date" value={asOf} onChange={e=>setAsOf(e.target.value)}/></label><div className="form-span"><button className="btn btn-primary" onClick={()=>void load()} disabled={action.busy}>Run report</button></div></div>
-  <Feedback {...action}/>{data.error&&<Banner>{data.error}</Banner>}
+  <div className="form-grid"><label>P&L from<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>P&L to<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label><label>Balance sheet as of<input type="date" value={asOf} onChange={e=>setAsOf(e.target.value)}/></label><div className="form-span"><button className="btn btn-primary" onClick={()=>void load()}>Run report</button></div></div>
+  {data.error&&<Banner>{data.error}</Banner>}
   {data.loaded&&<><div className="stat-grid"><Metric title="Income" value={npr(income)}/><Metric title="Expenses" value={npr(expense)}/><Metric title="Net profit" value={npr(income-expense)}/><Metric title="Assets" value={npr(assets)}/></div>
    <div className="two-col"><div><h3>Profit & loss ({start} to {end})</h3><Table headers={['Account','Type','Amount']} rows={(data.pnl||[]).map(r=>[r.account_name,<Badge value={r.account_type}/>,npr(r.total)])}/></div>
    <div><h3>Balance sheet as of {asOf}</h3><Table headers={['Code','Account','Type','Balance']} rows={(data.bs||[]).map(r=>[r.account_code,r.account_name,<Badge value={r.account_type}/>,npr(r.balance)])}/><p className="muted">Assets {npr(assets)} = Liabilities {npr(liab)} + Equity {npr(equity)}</p></div></div></>}
@@ -117,7 +114,7 @@ function Closings(){
  async function closePeriod(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!window.confirm('Close this accounting period? This saves a snapshot of income, expense and balances.'))return;
   await action.run(async()=>{
-   const [pnl,bs,cash,bank]=await Promise.all([rpc<PnLRow[]>('fn_profit_and_loss',{p_start:start,p_end:day,p_branch_id:null}),rpc<BsRow[]>('fn_balance_sheet',{p_as_of:day,p_branch_id:null}),query<{running_balance:string}[]>({table:'v_cash_book',select:'running_balance',order:[{col:'entry_date',asc:false}],limit:1}),query<{running_balance:string}[]>({table:'v_bank_book',select:'running_balance',order:[{col:'entry_date',asc:false}],limit:1})]);
+   const [pnl,cash,bank]=await Promise.all([rpc<PnLRow[]>('fn_profit_and_loss',{p_start:start,p_end:day,p_branch_id:null}),query<{running_balance:string}[]>({table:'v_cash_book',select:'running_balance',order:[{col:'entry_date',asc:false}],limit:1}),query<{running_balance:string}[]>({table:'v_bank_book',select:'running_balance',order:[{col:'entry_date',asc:false}],limit:1})]);
    const income=pnl.filter(r=>r.account_type==='income').reduce((s,r)=>s+Number(r.total||0),0);
    const expense=pnl.filter(r=>r.account_type==='expense').reduce((s,r)=>s+Number(r.total||0),0);
    await query({table:'accounting_closings',insert:{period_type:type,period_start:start,period_end:day,total_income:income,total_expense:expense,net_profit:income-expense,cash_balance:Number(cash?.[0]?.running_balance||0),bank_balance:Number(bank?.[0]?.running_balance||0)}});
@@ -129,7 +126,7 @@ function Closings(){
 export function AccountingPage(){
  const [tab,setTab]=useState<typeof TABS[number][0]>('overview');
  const {profile}=useAuth();
- return <Page title="Accounting" subtitle="Double-entry books fed by sales, collections, expenses and manual journal entries. " actions={undefined}>
+ return <Page title="Accounting" subtitle="Double-entry books fed by sales, collections, expenses and manual journal entries.">
   <div className="tabs" role="tablist">{TABS.map(([k,label])=><button key={k} type="button" role="tab" aria-selected={tab===k} className={tab===k?'selected':''} onClick={()=>setTab(k)}>{label}</button>)}</div>
   {tab==='overview'&&<Overview/>}
   {tab==='journal'&&<Journal/>}
