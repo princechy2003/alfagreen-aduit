@@ -23,6 +23,7 @@ const validExistingRoles=(link,extras)=>{
 };
 const matchingIdentity=(e,link,u)=>!!(u&&known(e.full_name)&&normal(e.full_name)===normal(link.full_name)&&normal(e.full_name)===normal(u.full_name)&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)&&normal(u.email)===normal(link.email));
 const sameIds=(a,b)=>Array.isArray(b)&&a.length===b.length&&b.every(x=>typeof x==='string')&&JSON.stringify([...a].sort())===JSON.stringify([...b].sort());
+const originalAvailable=(activation,backup,now)=>!!(activation&&!backup&&Number(activation.expires_at)>Math.floor(now/1000)&&/^[a-f0-9]{64}$/.test(String(activation.code_hash||'')));
 const supportedHash=hash=>/^(?:sha256\+bcrypt:)?\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$/.test(String(hash||''));
 function authorized(a){fail(a?.userId&&(a.isOwner||a.roleName==='Admin')&&a.profile?.status==='active'&&!a.suspended);}
 async function plan(q,a,now=Date.now()){
@@ -30,7 +31,8 @@ async function plan(q,a,now=Date.now()){
  const employees=await q("SELECT e.id,e.employee_code,e.full_name,e.branch_id,e.status FROM employees e JOIN branches b ON b.id=e.branch_id WHERE e.deleted_at IS NULL AND b.status='active' ORDER BY e.full_name",[]);
  const users=await q("SELECT u.id,u.email,u.full_name,u.is_active,p.employee_id,p.branch_id FROM users u LEFT JOIN user_profiles p ON p.auth_user_id=u.id",[]);
  const profiles=await q("SELECT p.id,p.employee_id,p.email,p.full_name,p.branch_id,p.auth_user_id,p.role_id,p.status,r.name AS role_name FROM user_profiles p LEFT JOIN roles r ON r.id=p.role_id",[]);
- const activations=await q("SELECT user_id,employee_id,expires_at FROM staff_activation",[]);
+ const activations=await q("SELECT user_id,employee_id,expires_at,code_hash FROM staff_activation",[]);
+ const backups=await q("SELECT user_id FROM staff_login_migration_backup",[]);
  const supplemental=await q("SELECT ep.profile_id,ep.role_id,r.name FROM erp_profile_roles ep LEFT JOIN roles r ON r.id=ep.role_id",[]);
  const claimed=new Set([...users,...profiles].map(u=>canonical(u.email)));
  const rows=employees.map(e=>{
@@ -45,6 +47,7 @@ async function plan(q,a,now=Date.now()){
    const activeOperational=!!(uniqueLink&&u&&Number(u.is_active)&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation&&effective.every(id=>operational.includes(id))&&primaryFor(effective)===link.role_id&&link.role_name&&!['Owner','Admin','Staff Self Service'].includes(link.role_name)&&extras.every(x=>x.name&&!['Owner','Admin','Staff Self Service'].includes(x.name)));
    const reviewedIdentity=uniqueLink&&matchingIdentity(e,link,u)&&validExistingRoles(link,extras);
    const reviewable=!!(a.isOwner&&e.status==='active'&&activation&&reviewedIdentity&&u.id!==a.userId);
+   const canRestoreOriginal=!!(reviewable&&Number(u.is_active)===0&&originalAvailable(activation,backups.some(x=>x.user_id===u.id),now));
    const activeOwner=!!(reviewedIdentity&&link.role_id==='owner'&&Number(u.is_active)&&!activation);
    const activeStaff=!!(uniqueLink&&!extras.length&&u&&Number(u.is_active)&&link.role_id===role&&link.role_name==='Staff Self Service'&&link.status==='active'&&link.branch_id===e.branch_id&&normal(u.email)===normal(link.email)&&!activation);
    // A prepared profile may have been marked Active independently of users.is_active.
@@ -53,8 +56,8 @@ async function plan(q,a,now=Date.now()){
    const pending=prepared&&!Number(u.is_active);
    const recovery=prepared&&!!Number(u.is_active);
    const state=e.status!=='active'?'inactive':pending?'pending_activation':recovery?'recovery_required':activeStaff?'active_staff':activeOperational?'active_operational':activeOwner?'active_owner':activation?'linked_review':'already_linked';
-   const reason=!activation?undefined:pending?'Prepared login is still disabled; it can be enabled.':recovery?'Unresolved setup record on an enabled login. Explicit password reset required.':!uniqueLink?'Duplicate employee account links.':!u?'Missing login record.':link.role_id!==role?(reviewable?(Number(u.is_active)?'Existing login enabled. Confirm and remove the obsolete setup record without changing credentials.':'Existing login disabled. Confirmation cannot enable a disabled account.'):'Role changed after preparation; identity or access requires separate review.'):link.branch_id!==e.branch_id?'Employee and login branches do not match.':normal(u.email)!==normal(link.email)?'Login and profile email do not match.':'Identity or role configuration requires review.';
-   return {...e,alias:visible?link.email:null,state,...(visible&&reason?{reason}:{}),...(reviewable?{reviewable:true,reviewDisabled:!Number(u.is_active)}:{}),...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
+   const reason=!activation?undefined:pending?'Prepared login is still disabled; it can be enabled.':recovery?'Unresolved setup record on an enabled login. Explicit password reset required.':!uniqueLink?'Duplicate employee account links.':!u?'Missing login record.':link.role_id!==role?(reviewable?(Number(u.is_active)?'Existing login enabled. Confirm and remove the obsolete setup record without changing credentials.':(canRestoreOriginal?'Login disabled — original assigned password can be retained.':'Login disabled — original setup credential is expired or unavailable; a replacement is required.')):'Role changed after preparation; identity or access requires separate review.'):link.branch_id!==e.branch_id?'Employee and login branches do not match.':normal(u.email)!==normal(link.email)?'Login and profile email do not match.':'Identity or role configuration requires review.';
+   return {...e,alias:visible?link.email:null,state,...(visible&&reason?{reason}:{}),...(reviewable?{reviewable:true,reviewDisabled:!Number(u.is_active),reviewOriginalAvailable:canRestoreOriginal}:{}),...(pending?{expiresAt:new Date(Number(activation.expires_at)*1000).toISOString(),expired:Number(activation.expires_at)<=Math.floor(now/1000)}:{})};
   }
   if(e.status!=='active')return {...e,alias:null,state:'inactive'};
   if(!known(e.full_name)||!proposed)return {...e,alias:null,state:'identity_review'};
@@ -99,10 +102,9 @@ async function provision(q,a,employeeId,hashPassword,now=Date.now(),reset=false,
  await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'staff_login_issued','employees',employeeId,['active_staff','active_operational','recovery_required'].includes(candidate.state)?'Employee login password reset; sessions revoked':'Staff-only login enabled; assigned password issued']);
  return {employee:employee.full_name,alias:candidate.alias,password};
 }
-// Explicit Owner-only confirmation for an already-enabled prepared login whose
-// existing role changed outside provisioning. Never activate disabled accounts
-// or modify the current password, sessions, identity or roles.
-async function reviewPrepared(q,a,b){
+// Lock and revalidate one existing changed-role setup record. This never grants
+// a role, changes identity, or creates an account.
+async function reviewedTarget(q,a,b){
  authorized(a);fail(a.isOwner,'Only the Owner can confirm changed-role logins');
  fail(typeof b?.employee==='string'&&b.employee.length>0&&b.employee.length<=128,'Select employee',400);
  const [e]=await q("SELECT e.id,e.full_name,e.status,e.branch_id,b.status AS branch_status FROM employees e JOIN branches b ON b.id=e.branch_id WHERE e.id=? AND e.deleted_at IS NULL FOR UPDATE",[b.employee]);
@@ -117,6 +119,11 @@ async function reviewPrepared(q,a,b){
  fail(validExistingRoles(link,extras)&&sameIds([link.role_id,...extras.map(x=>x.role_id)],b.expectedRoles),'Existing roles changed or are unsupported; refresh and review',409);
  const [activation]=await q("SELECT user_id,employee_id,code_hash,expires_at FROM staff_activation WHERE user_id=? FOR UPDATE",[u.id]);
  fail(activation?.employee_id===e.id,'No matching setup record to review',409);
+ return {e,link,u,extras,activation};
+}
+// Confirmation remains non-mutating for credentials and refuses disabled accounts.
+async function reviewPrepared(q,a,b){
+ const {e,link,u,extras,activation}=await reviewedTarget(q,a,b);
  fail(Number(u.is_active)===1,'Existing login is disabled; no changes made',409);
  fail(supportedHash(u.password_hash),'Existing password is not in a supported format. No changes made.',409);
  const [backup]=await q("SELECT user_id FROM staff_login_migration_backup WHERE user_id=? FOR UPDATE",[u.id]);
@@ -124,6 +131,28 @@ async function reviewPrepared(q,a,b){
  await q('DELETE FROM staff_activation WHERE user_id=? AND employee_id=?',[u.id,e.id]);
  await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'employee_login_reviewed','employees',e.id,'Existing '+[link.role_id,...extras.map(x=>x.role_id)].join(', ')+' login confirmed; current password unchanged']);
  return {ok:true,employee:e.full_name,alias:u.email};
+}
+// Restore one explicitly selected disabled login. Keeping its existing role is
+// mandatory; Admins, suspended profiles, changed role sets and existing active
+// accounts are rejected. A valid old setup credential must be preserved.
+// A replacement can be issued only when the old credential is unavailable, and
+// only with an explicit separate mode; neither action ever alters staff records.
+async function restoreReviewed(q,a,b,hashPassword,now=Date.now()){
+ const {e,link,u,extras,activation}=await reviewedTarget(q,a,b);
+ fail(Number(u.is_active)===0,'Login is not disabled; refresh and review',409);
+ fail(typeof b.expectedAlias==='string'&&normal(b.expectedAlias)===normal(u.email),'Login ID changed; refresh and review',409);
+ fail(b.confirmed===true&&['preserve','replace'].includes(b.credential),'Confirm the selected existing account and password choice',400);
+ const [backup]=await q("SELECT user_id FROM staff_login_migration_backup WHERE user_id=? FOR UPDATE",[u.id]);
+ const available=originalAvailable(activation,backup,now);
+ fail(b.credential==='preserve'?available:!available,b.credential==='preserve'?'Original setup credential is expired or unavailable; no changes made. Explicit replacement is required.':'Original assigned credential is still valid; preserve it instead.',409);
+ let password;
+ const hash=available?MIGRATED_PREFIX+await hashPassword(activation.code_hash):await hashPassword(password=temporaryPassword());
+ if(!backup)await q("INSERT INTO staff_login_migration_backup (user_id,employee_id,prior_password_hash,prior_code_hash,prior_expires_at) VALUES (?,?,?,?,?)",[u.id,e.id,u.password_hash,activation.code_hash,activation.expires_at]);
+ await q('UPDATE users SET password_hash=?,is_active=1 WHERE id=? AND is_active=0',[hash,u.id]);
+ await q('DELETE FROM staff_activation WHERE user_id=? AND employee_id=?',[u.id,e.id]);
+ await q('DELETE FROM erp_v2_sessions WHERE user_id=?',[u.id]);
+ await q('INSERT INTO activity_logs (id,user_id,user_email,action,entity_type,entity_id,description) VALUES (?,?,?,?,?,?,?)',[randomUUID(),a.userId,a.email||null,'employee_login_restored','employees',e.id,'Previously disabled '+[link.role_id,...extras.map(x=>x.role_id)].join(', ')+' login restored; '+(available?'original assigned password retained':'new password issued because original setup credential unavailable')+'; sessions revoked']);
+ return {ok:true,employee:e.full_name,alias:u.email,passwordRetained:available,...(password?{password}:{})};
 }
 // Shared, narrowly scoped lookup for initial sign-in and one-time activation.
 async function pendingRow(q,email,lock=false){
@@ -184,8 +213,9 @@ function mount(app,auth,active,pool,hashPassword,verifyPassword){
  app.get('/api/v2/staff-provision',auth,active,v2,route((q,r)=>plan(q,r.access),false));
  app.post('/api/v2/staff-provision',auth,active,v2,route(async(q,r)=>{if(Array.isArray(r.body.employees)){authorized(r.access);const ids=[...new Set(r.body.employees)];fail(ids.length>=1&&ids.length<=50&&ids.every(x=>typeof x==='string'&&x.length<=128),'Select 1–50 employees',400);const issued=[];const reset=r.body.reset===true;for(const id of ids.sort())issued.push(await provision(q,r.access,id,hashPassword,Date.now(),reset,reset));return {issued};}return provision(q,r.access,r.body.employee,hashPassword,Date.now(),r.body.reset===true);},true));
  app.post('/api/v2/staff-review',auth,active,v2,route((q,r)=>reviewPrepared(q,r.access,r.body),true));
+ app.post('/api/v2/staff-restore',auth,active,v2,route((q,r)=>restoreReviewed(q,r.access,r.body,hashPassword),true));
  app.post('/api/v2/staff-password',auth,active,v2,(req,res,next)=>{
   if(!limiter.attempt(req.ip||'unknown',req.access.email||'invalid'))return res.status(429).json({error:'Too many password-change attempts. Try again later.'});next();
  },route((q,r)=>changeOwnPassword(q,r.access,r.body,hashPassword,verifyPassword),true));
 }
-module.exports={mount,plan,provision,reviewPrepared,enablePrepared,changeOwnPassword,validateNewPassword,alias,known,MIGRATED_PREFIX};
+module.exports={mount,plan,provision,reviewPrepared,restoreReviewed,enablePrepared,changeOwnPassword,validateNewPassword,alias,known,MIGRATED_PREFIX};

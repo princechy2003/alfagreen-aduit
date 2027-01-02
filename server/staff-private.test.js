@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {DatabaseSync}=require('node:sqlite');
 const {read,mutate,authz,cents}=require('./staff-private');
-const {plan,provision,reviewPrepared,enablePrepared,changeOwnPassword,validateNewPassword,MIGRATED_PREFIX}=require('./staff-provision');
+const {plan,provision,reviewPrepared,restoreReviewed,enablePrepared,changeOwnPassword,validateNewPassword,MIGRATED_PREFIX}=require('./staff-provision');
 const {createHash}=require('node:crypto');
 const {createLimiter}=require('./login-guard');
 const now=new Date('2026-12-31T13:00:00Z'),env={K40_BRANCH:'a',K40_SERIAL:'D'};
@@ -267,4 +267,50 @@ test('Owner confirms an existing changed-role login without resetting passwords 
  assert.ok(db.prepare("SELECT COUNT(*) n FROM staff_activation WHERE user_id IN ('review-sales','review-owner')").get().n===0);
  assert.equal(db.prepare('SELECT COUNT(*) n FROM staff_login_migration_backup').get().n,2);
  await assert.rejects(reviewPrepared(q,owner,head),/No matching setup record/);
+});
+
+test('restore one disabled changed-role login with explicit Owner approval; preserve valid credential or issue replacement only if unavailable',async()=>{
+ const {db,q,owner,admin}=fixture(),time=now.getTime(),hash=async v=>'hash-'+v;
+ const original='$2b$12$'+'a'.repeat(53),digest=createHash('sha256').update('a'.repeat(24)).digest('hex');
+ db.exec("INSERT INTO roles VALUES ('owner','Owner','Owner'),('sales_exec','Sales Executive','Sales')");
+ function add(e,id,email,role,expires){
+  const person=db.prepare('SELECT full_name,branch_id FROM employees WHERE id=?').get(e);
+  db.prepare('INSERT INTO users VALUES (?,?,?,?,0)').run(id,email,original,person.full_name);
+  db.prepare('INSERT INTO user_profiles VALUES (?,?,?,?,?,?,?,?)').run(id+'-p',id,email,person.full_name,'active',role,e,person.branch_id);
+  db.prepare('INSERT INTO staff_activation VALUES (?,?,?,?)').run(id,e,digest,expires);
+  db.prepare('INSERT INTO erp_v2_sessions VALUES (?,?,?)').run(id+'-session',id,999);
+ }
+ add('e2','restored-sale','restored.sale@gmail.com','sales_exec',Math.floor(time/1000)-1);
+ add('e3','restored-head','restored.head@gmail.com','owner',Math.floor(time/1000)+600);
+ const head={employee:'e3',expectedAlias:'restored.head@gmail.com',expectedRoles:['owner'],confirmed:true,credential:'preserve'};
+ const sales={employee:'e2',expectedAlias:'restored.sale@gmail.com',expectedRoles:['sales_exec'],confirmed:true,credential:'replace'};
+ const rows=(await plan(q,owner,time)).rows;
+ assert.equal(rows.find(r=>r.id==='e3').reviewOriginalAvailable,true);
+ assert.equal(rows.find(r=>r.id==='e2').reviewOriginalAvailable,false);
+ await assert.rejects(restoreReviewed(q,admin,head,hash,time),/Only the Owner/);
+ await assert.rejects(restoreReviewed(q,owner,{...head,expectedRoles:['sales_exec']},hash,time),/roles changed/);
+ await assert.rejects(restoreReviewed(q,owner,{...head,expectedAlias:'someone.else@gmail.com'},hash,time),/Login ID changed/);
+ await assert.rejects(restoreReviewed(q,owner,{...head,confirmed:false},hash,time),/Confirm the selected/);
+ await assert.rejects(restoreReviewed(q,owner,{...head,credential:'replace'},hash,time),/still valid/);
+ await assert.rejects(restoreReviewed(q,owner,{...sales,credential:'preserve'},hash,time),/expired/);
+ db.exec("UPDATE user_profiles SET status='suspended' WHERE auth_user_id='restored-head'");
+ await assert.rejects(restoreReviewed(q,owner,head,hash,time),/does not match/);
+ db.exec("UPDATE user_profiles SET status='active' WHERE auth_user_id='restored-head'");
+ const x=await restoreReviewed(q,owner,head,hash,time);
+ assert.equal(x.passwordRetained,true);assert.equal(x.password,undefined);
+ assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='restored-head'").get().password_hash,MIGRATED_PREFIX+'hash-'+digest);
+ const y=await restoreReviewed(q,owner,sales,hash,time);
+ assert.equal(y.passwordRetained,false);assert.match(y.password,/^[a-z]{24}$/);
+ assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='restored-sale'").get().password_hash,'hash-'+y.password);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM users WHERE id IN ('restored-head','restored-sale') AND is_active=1").get().n,2);
+ assert.equal(db.prepare("SELECT role_id FROM user_profiles WHERE auth_user_id='restored-head'").get().role_id,'owner');
+ assert.equal(db.prepare("SELECT role_id FROM user_profiles WHERE auth_user_id='restored-sale'").get().role_id,'sales_exec');
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM staff_activation').get().n,0);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM erp_v2_sessions').get().n,0);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM staff_login_migration_backup').get().n,2);
+ const after=(await plan(q,owner,time)).rows;
+ assert.equal(after.find(r=>r.id==='e3').state,'active_owner');
+ assert.equal(after.find(r=>r.id==='e2').state,'active_operational');
+ assert.ok(db.prepare('SELECT description FROM activity_logs').all().every(r=>!r.description.includes(y.password)&&!r.description.includes(digest)));
+ await assert.rejects(restoreReviewed(q,owner,head,hash,time),/No matching setup record/);
 });
