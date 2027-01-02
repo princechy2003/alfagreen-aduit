@@ -42,7 +42,7 @@ app.use('/uploads', express.static(uploadsDir));
 
 // Static frontend (the adapted SPA)
 const publicDir = path.join(__dirname, '..', 'public');
-if (fs.existsSync(publicDir)) app.use(express.static(publicDir));
+if (fs.existsSync(publicDir)) app.use(express.static(publicDir, { index: false }));
 
 // Multer for file uploads
 const upload = multer({ storage: multer.memoryStorage() });
@@ -115,7 +115,7 @@ app.post('/api/auth/login', async (req, res) => {
     loginLimiter.success(email.trim());
     const profile = toPublicProfile(access);
     const user = { id: u.id, email: u.email, full_name: u.full_name };
-    const landing = access.roleId === 'staff_self' ? '/v2/my-profile' : '/';
+    const landing = access.roleId === 'staff_self' ? '/my-profile' : '/';
     res.json({
       token,
       user,
@@ -546,15 +546,23 @@ app.post('/api/push/send-alerts', authenticate, requirePermission('settings'), a
   }
 });
 
-// Versioned React workspace. Do not replace the working legacy root.
-app.get(['/v2','/v2/*'], (req,res) => {
-  const idx=path.join(publicDir,'v2','index.html');
-  if (req.path.includes('.') || !fs.existsSync(idx)) return res.status(404).send('V2 asset or build unavailable');
-  res.set('Cache-Control','no-store').sendFile(idx);
+// React ERP is the main site. Old /v2 links move to the root paths.
+app.get(['/v2','/v2/*'], (req,res,next) => {
+  // Built asset files stay under /v2/assets/ so the staged build is served from /.
+  if(req.path.startsWith('/v2/assets/')) return next();
+  const q=req.url.includes('?')?req.url.slice(req.url.indexOf('?')):'';
+  const p=req.url.split('?')[0].replace(/^\/v2/,'')||'/';
+  res.redirect(302,p+q);
 });
-// SPA fallback
+app.get('/legacy', (req,res) => {
+  const file=path.join(publicDir,'legacy.html');
+  if(!fs.existsSync(file)) return res.status(404).send('Legacy backup not found');
+  res.set('Cache-Control','no-store').sendFile(file);
+});
+// SPA fallback: the React ERP (V2) is the main site. V1 lives at /legacy.html.
 app.get('*', (req, res) => {
-  const idx = path.join(publicDir, 'index.html');
+  const staged = path.join(publicDir, 'v2', 'index.html');
+  const idx = fs.existsSync(staged) ? staged : path.join(publicDir, 'index.html');
   if (fs.existsSync(idx)) res.sendFile(idx);
   else res.status(404).send('Not found');
 });

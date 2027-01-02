@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in {1..10}; do
-            if curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/api/health | jq -e '.ok == true and .release == "operations-3" and .staffOnboarding == 4 and .employeeRoles == 1' && curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/v2/ | grep -F '/v2/assets/'; then
+            if curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/api/health | jq -e '.ok == true and .release == "operations-3" and .staffOnboarding == 4 and .employeeRoles == 1' && curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/ | grep -F '/v2/assets/' && curl -fsS --max-time 15 https://alfa.jagannathconstructionnepal.com/legacy | grep -F 'authForm'; then
               exit 0
             fi
             sleep 8

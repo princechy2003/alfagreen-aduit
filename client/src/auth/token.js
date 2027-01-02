@@ -10,7 +10,7 @@ export function setToken(token){
   memoryToken=token||null;
   try{
     localStorage.removeItem(OLD_KEY);
-    if(token)sessionStorage.setItem(TOKEN_KEY,token);
+    if(token){sessionStorage.setItem(TOKEN_KEY,token);localStorage.setItem("ag_access_token",token);}
     else{
       sessionStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem("ag_access_token");

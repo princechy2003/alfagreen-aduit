@@ -1,5 +1,5 @@
-const CACHE = "ag-showroom-ui-5";
-const PRECACHE = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/css/style.css"];
+const CACHE = "ag-showroom-ui-6";
+const PRECACHE = ["/legacy.html", "/manifest.webmanifest", "/icon.svg", "/css/style.css"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).catch(() => {}));
@@ -57,7 +57,7 @@ self.addEventListener("fetch", (event) => {
 
   // Navigations: try network, fall back to cached shell.
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.match("/index.html")));
+    event.respondWith(fetch(request).catch(() => caches.match("/legacy.html")));
     return;
   }
 

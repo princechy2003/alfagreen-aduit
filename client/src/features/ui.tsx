@@ -22,6 +22,18 @@ export function useResource<T>(path:string,body?:unknown){
   },[path,key,revision]);
   return {...state,reload:()=>setRevision(n=>n+1)};
 }
+export function useQuery<T>(body:Record<string,unknown>|null){
+  const key=JSON.stringify(body);
+  const [state,setState]=useState<{data:T|null,error:string,loading:boolean}>({data:null,error:'',loading:true});
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{
+    if(!body){setState({data:null,error:'',loading:false});return;}
+    let active=true;setState(prev=>({data:prev.data,error:'',loading:true}));
+    api('/api/query',{method:'POST',body:JSON.parse(key)}).then((r:{data:T|null,error?:unknown})=>{if(active)setState({data:r?.data??null,error:r?.error?(typeof r.error==='string'?r.error:(r.error as {message?:string}).message||'Request failed'):'',loading:false});}).catch((e:Error)=>{if(active)setState({data:null,error:e.message,loading:false});});
+    return()=>{active=false;};
+  },[key,revision]);
+  return {...state,reload:()=>setRevision(n=>n+1)};
+}
 export function Page({title,subtitle,actions,children}:{title:string,subtitle?:string,actions?:ReactNode,children:ReactNode}){
   return <div className="page v2-page"><header className="page-head"><div><h1>{title}</h1>{subtitle&&<p className="muted">{subtitle}</p>}</div><div className="page-actions">{actions}</div></header>{children}</div>;
 }

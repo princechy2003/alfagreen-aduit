@@ -17,8 +17,8 @@ export function ProtectedRoute() {
 
   useEffect(() => {
     if (loading || user) return;
-    const next = "/v2" + location.pathname + location.search;
-    window.location.replace("/?next=" + encodeURIComponent(next));
+    const next = location.pathname + location.search;
+    window.location.replace("/login?next=" + encodeURIComponent(next));
   }, [loading, user, location]);
 
   if (loading || !user) return <LoadingScreen />;

@@ -216,7 +216,7 @@ async function enterApp(isFreshLogin) {
   const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
   const staffOnly = access.profile?.role_id === 'staff_self';
   const target = staffOnly
-    ? (safeNext && safeNext.startsWith('/v2/') ? safeNext : '/v2/my-profile')
+    ? (safeNext && !safeNext.startsWith('/legacy') ? safeNext : '/my-profile')
     : (safeNext && safeNext !== '/' ? safeNext : null);
   if (target) {
     sessionStorage.setItem('ag_v2_session', localStorage.getItem('ag_access_token') || '');

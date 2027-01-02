@@ -4,8 +4,8 @@ desk('Employee access','Link staff records to existing authorized ERP logins.','
 const $=s=>document.querySelector(s),form=$('#linkForm');
 let state;
 async function api(body){
- const token=localStorage.getItem('ag_access_token');if(!token){location.replace('/?desk=staff');throw Error('Sign in first')}
- const r=await fetch('/api/employee-access',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});if(r.status===401){location.replace('/?desk=staff');throw Error('Sign in again')}
+ const token=localStorage.getItem('ag_access_token');if(!token){location.replace('/legacy.html?desk=staff');throw Error('Sign in first')}
+ const r=await fetch('/api/employee-access',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});if(r.status===401){location.replace('/legacy.html?desk=staff');throw Error('Sign in again')}
  const data=await r.json();if(!r.ok)throw Error(data.error||'Employee access unavailable');return data;
 }
 const table=(heads,rows)=>'<table><thead><tr>'+heads.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(String(v??'—'))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';

@@ -73,7 +73,7 @@ export default function AppLayout() {
           <div className="brand-mark small">AG</div>
           <div>
             <strong>Alfa Green</strong>
-            <span>EV Showroom · V2</span>
+            <span>EV Showroom ERP</span>
           </div>
         </div>
 
@@ -103,7 +103,7 @@ export default function AppLayout() {
         </nav>
 
         <div className="sidebar-foot">
-          {canOpen(profile,"head")&&<a href={LEGACY_APP_URL} target="_blank" rel="noreferrer">Existing ERP workflows</a>}
+          <a href={LEGACY_APP_URL} target="_blank" rel="noreferrer">Legacy ERP backup</a>
           <button type="button" className="btn btn-ghost btn-block" onClick={handleLogout} disabled={loggingOut}>
             {loggingOut ? "Signing out…" : "Log out"}
           </button>
@@ -185,11 +185,9 @@ export default function AppLayout() {
                   {item.label}
                 </NavLink>
               ))}
-              {canOpen(profile, "head") && (
-                <a className="more-sheet-link" href={LEGACY_APP_URL} target="_blank" rel="noreferrer">
-                  Existing ERP workflows
-                </a>
-              )}
+              <a className="more-sheet-link" href={LEGACY_APP_URL} target="_blank" rel="noreferrer">
+                Legacy ERP backup
+              </a>
               <button type="button" className="btn btn-outline btn-block more-sheet-logout" onClick={handleLogout} disabled={loggingOut}>
                 {loggingOut ? "Signing out…" : "Log out"}
               </button>

@@ -1,6 +1,6 @@
 import {desk,tabs,filterTable} from './workspace.js';
 desk('Finance desk','Showroom transactions in NPR · Nepal business dates','ACCOUNTS');
-if(!localStorage.getItem('ag_access_token'))location.replace('/?desk=finance');
+if(!localStorage.getItem('ag_access_token'))location.replace('/legacy.html?desk=finance');
 import {finance,printReceipt} from './finance.js';
 import {escapeHtml as esc} from './utils.js';
 const $=s=>document.querySelector(s);
@@ -82,7 +82,7 @@ async function run(fn){
  try{$('#msg').textContent='';await fn()}catch(e){
    if(e.message==='Sign in through the ERP first.'){
      localStorage.removeItem('ag_access_token');
-     location.replace('/?desk=finance');
+     location.replace('/legacy.html?desk=finance');
    }
    $('#msg').textContent=e.message;
  }finally{busy=false}

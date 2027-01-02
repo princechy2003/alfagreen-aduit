@@ -39,11 +39,8 @@ export async function api(path, options = {}) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     if(response.status===401&&token&&typeof window!=="undefined")window.dispatchEvent(new Event("ag-session-expired"));
-    throw new ApiError(
-      data?.error || data?.message || `Request failed (${response.status})`,
-      response.status,
-      data
-    );
+    const message = typeof data?.error === 'string' ? data.error : data?.error?.message || data?.message || `Request failed (${response.status})`;
+    throw new ApiError(message, response.status, data);
   }
   return data;
 }
