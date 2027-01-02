@@ -20,7 +20,7 @@ export function ExpensesPage(){
   e.preventDefault();const f=formValues(e);
   if(!window.confirm('Submit this expense for approval? It is booked only after an independent reviewer approves it.'))return;
   setReceipt('');
-  const ok=await action.run(async()=>{const r=await post<{id:string}>('/api/finance',{action:'expense',category:f.category,amount:String(f.amount),day:nepalDate(),reason:String(f.description||'').trim(),branch:profile?.branch_id||f.branch});setReceipt(r.id);},'Expense submitted for approval. A second authorised user must approve it.');
+  const ok=await action.run(async()=>{const r=await post<{id:string}>('/api/finance',{action:'expense',category:f.category,amount:String(f.amount),day:nepalDate(),reason:String(f.description||'').trim(),branch:String(f.branch||profile?.branch_id||'')});setReceipt(r.id);},'Expense submitted for approval. A second authorised user must approve it.');
   if(ok)setAdding(false);
  }
  return <Page title="Expenses" subtitle="Approved branch expenses and new expense requests for finance approval." actions={<button className="btn btn-primary" onClick={()=>setAdding(v=>!v)}>{adding?'Close form':'+ New expense'}</button>}>
@@ -29,7 +29,7 @@ export function ExpensesPage(){
   {adding&&<section className="card"><h2>New expense request</h2>
    <form className="form-grid" onSubmit={submit}>
     <label>Date<input type="date" value={nepalDate()} readOnly disabled/></label>
-    {isOwner&&!profile?.branch_id&&<label>Branch<select name="branch" required defaultValue=""><option value="">Select branch</option>{(branches.data||[]).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+    {isOwner&&<label>Branch<select name="branch" required defaultValue={profile?.branch_id||''}><option value="">Select branch</option>{(branches.data||[]).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
     <label>Category<select name="category" required defaultValue=""><option value="">Select category</option>{(categories.data||[]).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     <label>Amount (NPR)<input name="amount" type="number" min="0.01" step="0.01" required/></label>
     <label className="form-span">Description / reason<input name="description" required maxLength={255}/></label>

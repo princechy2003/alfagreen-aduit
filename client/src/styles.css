@@ -286,6 +286,7 @@ a { color: inherit; }
 .stat-card strong { font-family: Georgia, serif; font-size: 1.3rem; color: var(--forest-900); }
 .stat-card small { color: var(--muted); font-size: 0.74rem; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.two-col > * { min-width: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; box-shadow: 0 6px 22px rgba(9, 35, 26, 0.04); }
 .card h3 { margin: 0 0 12px; font-size: 0.98rem; color: var(--forest-900); }
 .check-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
