@@ -48,7 +48,7 @@ export function FinancePage(){
  const sum=(rows:unknown[],key:string)=>rows.reduce<number>((total,row)=>total+Number((row as Record<string,unknown>)[key]||0),0);
  const verify=(id:string)=>{const reason=window.prompt('Independent verification reference or evidence');if(reason?.trim())void action.run(()=>post('/api/finance',{action:'verify',id,reason}));};
  function review(id:string,approve:boolean){const reason=window.prompt(approve?'Reason for approval':'Reason for rejection');if(reason?.trim()&&window.confirm('Confirm finance request decision?'))void action.run(()=>post('/api/finance',{action:'review',id,approve,reason}));}
- return <Page title="Finance & collections" subtitle="Internal collections, receipt verification and reconciliation. Official billing remains external." actions={<LegacyLink href="/finance.html">Existing finance workflows</LegacyLink>}>
+ return <Page title="Finance & collections" subtitle="Internal collections, receipt verification and reconciliation. Official billing remains external.">
   <div className="filter-bar"><label>From<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>To<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label><select aria-label="Finance branch" value={branch} onChange={e=>setBranch(e.target.value)}><option value="">All permitted branches</option>{choices.data?.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select><button className="btn btn-outline" onClick={res.reload}>Refresh</button></div>
   <State {...res} onRetry={res.reload}/><Feedback {...action}/>
   {r&&<><div className="stat-grid"><Metric title="Sales in period" value={npr(sum(r.sales,'sale_price'))}/><Metric title="Recorded collections" value={npr(sum(r.receipts,'amount'))}/><Metric title="Verified collections" value={npr(sum(r.receipts.filter(x=>x.checked_by),'amount'))}/><Metric title="Current customer dues" value={npr(sum(r.dues,'remaining_amount'))}/></div>
@@ -58,7 +58,7 @@ export function FinancePage(){
   <section className="card"><h2>Pending approvals</h2><Table headers={['Kind','Amount','Reason','Status','Action']} rows={r.requests.map(x=>[x.kind,npr(x.amount),x.reason,<Badge value={x.state}/>,x.state==='pending'&&x.requester!==r.me&&(x.kind==='reverse'?r.owner:r.manager)?<div className="button-row"><button className="btn btn-outline" onClick={()=>review(x.id,true)} disabled={action.busy}>Approve</button><button className="btn btn-outline" onClick={()=>review(x.id,false)} disabled={action.busy}>Reject</button></div>:'—'])}/></section>
   <section className="card"><h2>Daily cash reconciliation</h2><Table headers={['Branch','Date','Opening','Expected','Counted','Status']} rows={r.days.map(x=>[x.branch_id,x.workday,npr(x.opening),npr(x.expected),npr(x.counted),<Badge value={x.verified_by?'verified':x.counted==null?'open':'pending'}/>])}/></section>
   <section className="card"><h2>Expenses</h2><Table headers={['Date','Description','Amount']} rows={r.expenses.map(x=>[x.expense_date,x.description,npr(x.amount)])}/></section>
-  <Banner>Payment reversal initiation and expense filing continue in the existing finance desk until their React forms are validated. No statutory invoice generation is added.</Banner>
+  <Banner>For receipt corrections, contact the owner. Official invoices are issued separately.</Banner>
   </>}
  </Page>;
 }
