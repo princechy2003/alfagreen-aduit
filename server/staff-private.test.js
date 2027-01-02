@@ -220,7 +220,7 @@ test('repair partially enabled employee profiles, but never replace enabled cred
 });
 
 test('Owner confirms an existing changed-role login without resetting passwords or roles',async()=>{
- const {db,q,admin,owner}=fixture(),time=now.getTime(),hash=async x=>'hash-'+x;
+ const {db,q,admin,owner}=fixture(),time=now.getTime();
  const original='$2b$12$'+'a'.repeat(53),digest=createHash('sha256').update('a'.repeat(24)).digest('hex');
  db.exec("INSERT INTO roles VALUES ('owner','Owner','Owner'),('sales_exec','Sales Executive','Sales')");
  function add(e,id,email,enabled,role,expires){
@@ -231,38 +231,40 @@ test('Owner confirms an existing changed-role login without resetting passwords 
  }
  const future=Math.floor(time/1000)+600;
  add('e2','review-sales','review-sales@gmail.com',1,'sales_exec',future);
- add('e3','review-owner','review-owner@gmail.com',0,'owner',future);
+ add('e3','review-owner','review-owner@gmail.com',1,'owner',future);
  add('e5','review-expired','review-expired@gmail.com',0,'sales_exec',Math.floor(time/1000)-1);
  db.exec("INSERT INTO erp_v2_sessions VALUES ('live','review-sales',999),('old','review-owner',999)");
- const sales={employee:'e2',expectedRoles:['sales_exec'],expectedDisabled:false};
- const head={employee:'e3',expectedRoles:['owner'],expectedDisabled:true,enable:true};
+ const sales={employee:'e2',expectedRoles:['sales_exec']};
+ const head={employee:'e3',expectedRoles:['owner']};
  const before=(await plan(q,owner,time)).rows;
  assert.equal(before.find(r=>r.id==='e3').reviewable,true);
- assert.equal(before.find(r=>r.id==='e3').reviewDisabled,true);
- assert.equal(before.find(r=>r.id==='e5').reviewExpired,true);
+ assert.equal(before.find(r=>r.id==='e3').reviewDisabled,false);
+ assert.equal(before.find(r=>r.id==='e5').reviewDisabled,true);
  assert.equal((await plan(q,admin,time)).rows.find(r=>r.id==='e2').reviewable,undefined);
- await assert.rejects(reviewPrepared(q,admin,sales,hash,time),/Only the Owner/);
- await assert.rejects(reviewPrepared(q,owner,{...head,enable:false},hash,time),/Explicit confirmation/);
- await assert.rejects(reviewPrepared(q,owner,{...head,expectedDisabled:false},hash,time),/status changed/);
- await assert.rejects(reviewPrepared(q,owner,{...head,expectedRoles:['sales_exec']},hash,time),/roles changed/);
+ await assert.rejects(reviewPrepared(q,admin,sales),/Only the Owner/);
+
+ await assert.rejects(reviewPrepared(q,owner,{...head,expectedRoles:['sales_exec']}),/roles changed/);
  db.exec("UPDATE user_profiles SET full_name='Wrong Name' WHERE auth_user_id='review-owner'");
- await assert.rejects(reviewPrepared(q,owner,head,hash,time),/does not match/);
+ await assert.rejects(reviewPrepared(q,owner,head),/does not match/);
  db.exec("UPDATE user_profiles SET full_name='Example Three',status='suspended' WHERE auth_user_id='review-owner'");
- await assert.rejects(reviewPrepared(q,owner,head,hash,time),/does not match/);
- db.exec("UPDATE user_profiles SET status='active' WHERE auth_user_id='review-owner'");
- await assert.rejects(reviewPrepared(q,owner,{employee:'e5',expectedRoles:['sales_exec'],expectedDisabled:true,enable:true},hash,time),/expired/);
+ await assert.rejects(reviewPrepared(q,owner,head),/does not match/);
+ db.exec("UPDATE user_profiles SET status='active' WHERE auth_user_id='review-owner'; UPDATE users SET is_active=0 WHERE id='review-owner'");
+ await assert.rejects(reviewPrepared(q,owner,{...head,enable:true}),/disabled/);
+ assert.equal(db.prepare("SELECT is_active FROM users WHERE id='review-owner'").get().is_active,0);
+ db.exec("UPDATE users SET is_active=1 WHERE id='review-owner'");
+ await assert.rejects(reviewPrepared(q,owner,{employee:'e5',expectedRoles:['sales_exec'],enable:true}),/disabled/);
  assert.equal(db.prepare("SELECT is_active FROM users WHERE id='review-expired'").get().is_active,0);
- assert.equal((await reviewPrepared(q,owner,sales,hash,time)).enabled,false);
+ assert.equal((await reviewPrepared(q,owner,sales)).ok,true);
  assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='review-sales'").get().password_hash,original);
  assert.equal(db.prepare("SELECT COUNT(*) n FROM erp_v2_sessions WHERE id='live'").get().n,1);
- assert.equal((await reviewPrepared(q,owner,head,hash,time)).enabled,true);
- assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='review-owner'").get().password_hash,MIGRATED_PREFIX+'hash-'+digest);
+ assert.equal((await reviewPrepared(q,owner,head)).ok,true);
+ assert.equal(db.prepare("SELECT password_hash FROM users WHERE id='review-owner'").get().password_hash,original);
  assert.equal(db.prepare("SELECT role_id FROM user_profiles WHERE auth_user_id='review-owner'").get().role_id,'owner');
- assert.equal(db.prepare("SELECT COUNT(*) n FROM erp_v2_sessions WHERE id='old'").get().n,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM erp_v2_sessions WHERE id='old'").get().n,1);
  const after=(await plan(q,owner,time)).rows;
  assert.equal(after.find(r=>r.id==='e3').state,'active_owner');
  assert.equal(after.find(r=>r.id==='e2').state,'active_operational');
  assert.ok(db.prepare("SELECT COUNT(*) n FROM staff_activation WHERE user_id IN ('review-sales','review-owner')").get().n===0);
  assert.equal(db.prepare('SELECT COUNT(*) n FROM staff_login_migration_backup').get().n,2);
- await assert.rejects(reviewPrepared(q,owner,head,hash,time),/No matching setup record/);
+ await assert.rejects(reviewPrepared(q,owner,head),/No matching setup record/);
 });
