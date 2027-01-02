@@ -39,7 +39,8 @@ async function check(){
   const changed=[
    {id:'review-owner-fixture',email:'review.owner@example.invalid',role:'owner',enabled:1,password:randomUUID()},
    {id:'review-sales-fixture',email:'review.sales@example.invalid',role:'sales_exec',enabled:1,password:randomUUID()},
-   {id:'review-disabled-fixture',email:'review.disabled@example.invalid',role:'owner',enabled:0,password:randomBytes(24).toString('hex')}
+   {id:'review-disabled-fixture',email:'review.disabled@example.invalid',role:'owner',enabled:0,password:randomBytes(24).toString('hex')},
+   {id:'review-expired-fixture',email:'review.expired@example.invalid',role:'sales_exec',enabled:0,expired:true,password:randomBytes(24).toString('hex')}
   ];
   for(const item of changed){
    const name=item.id+' person',employeeId=item.id+'-employee';
@@ -47,18 +48,30 @@ async function check(){
    const original=await hashPassword(item.enabled?item.password:randomUUID());
    await query("INSERT INTO users(id,email,password_hash,full_name,is_active) VALUES (?,?,?,?,?)",[item.id,item.email,original,name,item.enabled]);
    await query("INSERT INTO user_profiles(id,auth_user_id,email,full_name,role_id,employee_id,branch_id,status) VALUES (?,?,?,?,?,?,'branch_itahari','active')",[item.id+'-profile',item.id,item.email,name,item.role,employeeId]);
-   await query("INSERT INTO staff_activation(user_id,employee_id,code_hash,expires_at) VALUES (?,?,?,?)",[item.id,employeeId,createHash('sha256').update(item.password).digest('hex'),Math.floor(Date.now()/1000)+3600]);
+   await query("INSERT INTO staff_activation(user_id,employee_id,code_hash,expires_at) VALUES (?,?,?,?)",[item.id,employeeId,createHash('sha256').update(item.password).digest('hex'),Math.floor(Date.now()/1000)+(item.expired?-3600:3600)]);
    const review={employee:employeeId,expectedRoles:[item.role]};
    const row=(await ok('/api/v2/staff-provision',undefined,login.token)).rows.find(r=>r.id===employeeId);
    assert.equal(row.reviewable,true);
    assert.equal(row.reviewDisabled,!item.enabled);
    assert.equal((await call('/api/v2/staff-review',review,admin.token)).status,403);
-   if(!item.enabled){assert.equal((await call('/api/v2/staff-review',{...review,enable:true},login.token)).status,409);assert.equal(Number((await query('SELECT is_active FROM users WHERE id=?',[item.id]))[0].is_active),0);continue;}
-   await ok('/api/v2/staff-review',review,login.token);
+   let actualPassword=item.password;
+   if(!item.enabled){
+    assert.equal((await call('/api/v2/staff-review',{...review,enable:true},login.token)).status,409);
+    assert.equal(Number((await query('SELECT is_active FROM users WHERE id=?',[item.id]))[0].is_active),0);
+    assert.equal(row.reviewOriginalAvailable,!item.expired);
+    const restore={...review,expectedAlias:item.email,confirmed:true,credential:item.expired?'replace':'preserve'};
+    assert.equal((await call('/api/v2/staff-restore',restore,admin.token)).status,403);
+    assert.equal((await call('/api/v2/staff-restore',{...restore,confirmed:false},login.token)).status,400);
+    assert.equal((await call('/api/v2/staff-restore',{...restore,credential:item.expired?'preserve':'replace'},login.token)).status,409);
+    assert.equal(Number((await query('SELECT is_active FROM users WHERE id=?',[item.id]))[0].is_active),0);
+    const restored=await ok('/api/v2/staff-restore',restore,login.token);
+    assert.equal(restored.passwordRetained,!item.expired);
+    if(item.expired){assert.match(restored.password,/^[a-z]{24}$/);actualPassword=restored.password;assert.equal((await call('/api/auth/login',{email:item.email,password:item.password,client:'v2'})).status,401);}else assert.equal(restored.password,undefined);
+   }else await ok('/api/v2/staff-review',review,login.token);
    const [after]=await query('SELECT is_active,password_hash FROM users WHERE id=?',[item.id]);
    assert.equal(Number(after.is_active),1);
    if(item.enabled)assert.equal(after.password_hash,original);
-   assert.equal((await ok('/api/auth/login',{email:item.email,password:item.password,client:'v2'})).profile.role_id,item.role);
+   assert.equal((await ok('/api/auth/login',{email:item.email,password:actualPassword,client:'v2'})).profile.role_id,item.role);
    assert.equal(Number((await query('SELECT COUNT(*) n FROM staff_activation WHERE user_id=?',[item.id]))[0].n),0);
    assert.equal((await ok('/api/v2/staff-provision',undefined,login.token)).rows.find(r=>r.id===employeeId).state,item.role==='owner'?'active_owner':'active_operational');
   }
