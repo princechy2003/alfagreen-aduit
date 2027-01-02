@@ -1,8 +1,8 @@
-import {useState,type FormEvent} from 'react';
+import {useState,useEffect,useRef,type FormEvent} from 'react';
 import {Link} from 'react-router-dom';
 import {useAuth} from '../auth/AuthContext.jsx';
 import {canOpen} from '../navigation.js';
-import {Badge,Banner,Feedback,LegacyLink,Metric,Page,State,Table,formValues,nepalDate,npr,post,useAction,useResource} from './ui';
+import {Badge,Banner,Feedback,LegacyLink,Metric,Page,State,Table,formValues,nepalDate,npr,post,useAction,useResource,useQuery} from './ui';
 type Stock={rows:{id:string,model:string,chassis_number:string,branch_id:string,branch_name:string,color:string,status:string}[],branches:{id:string,name:string}[],counts:{status:string,count:number}[],transfers:{id:string,model:string,chassis_number:string,destination:string,to_branch_id:string,status:string,requested_date:string}[],total:number,page:number,canDispatch:boolean,canReceive:boolean};
 export function StockPage(){
  const {isOwner}=useAuth();
@@ -48,7 +48,7 @@ export function FinancePage(){
  const sum=(rows:unknown[],key:string)=>rows.reduce<number>((total,row)=>total+Number((row as Record<string,unknown>)[key]||0),0);
  const verify=(id:string)=>{const reason=window.prompt('Independent verification reference or evidence');if(reason?.trim())void action.run(()=>post('/api/finance',{action:'verify',id,reason}));};
  function review(id:string,approve:boolean){const reason=window.prompt(approve?'Reason for approval':'Reason for rejection');if(reason?.trim()&&window.confirm('Confirm finance request decision?'))void action.run(()=>post('/api/finance',{action:'review',id,approve,reason}));}
- return <Page title="Finance & collections" subtitle="Internal collections, receipt verification and reconciliation. Official billing remains external.">
+ return <Page title="Finance & collections" subtitle="Internal collections, receipt verification and reconciliation. Official billing remains external." actions={<LegacyLink href="/finance.html">Existing finance workflows</LegacyLink>}>
   <div className="filter-bar"><label>From<input type="date" value={start} onChange={e=>setStart(e.target.value)}/></label><label>To<input type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label><select aria-label="Finance branch" value={branch} onChange={e=>setBranch(e.target.value)}><option value="">All permitted branches</option>{choices.data?.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select><button className="btn btn-outline" onClick={res.reload}>Refresh</button></div>
   <State {...res} onRetry={res.reload}/><Feedback {...action}/>
   {r&&<><div className="stat-grid"><Metric title="Sales in period" value={npr(sum(r.sales,'sale_price'))}/><Metric title="Recorded collections" value={npr(sum(r.receipts,'amount'))}/><Metric title="Verified collections" value={npr(sum(r.receipts.filter(x=>x.checked_by),'amount'))}/><Metric title="Current customer dues" value={npr(sum(r.dues,'remaining_amount'))}/></div>
@@ -58,7 +58,7 @@ export function FinancePage(){
   <section className="card"><h2>Pending approvals</h2><Table headers={['Kind','Amount','Reason','Status','Action']} rows={r.requests.map(x=>[x.kind,npr(x.amount),x.reason,<Badge value={x.state}/>,x.state==='pending'&&x.requester!==r.me&&(x.kind==='reverse'?r.owner:r.manager)?<div className="button-row"><button className="btn btn-outline" onClick={()=>review(x.id,true)} disabled={action.busy}>Approve</button><button className="btn btn-outline" onClick={()=>review(x.id,false)} disabled={action.busy}>Reject</button></div>:'—'])}/></section>
   <section className="card"><h2>Daily cash reconciliation</h2><Table headers={['Branch','Date','Opening','Expected','Counted','Status']} rows={r.days.map(x=>[x.branch_id,x.workday,npr(x.opening),npr(x.expected),npr(x.counted),<Badge value={x.verified_by?'verified':x.counted==null?'open':'pending'}/>])}/></section>
   <section className="card"><h2>Expenses</h2><Table headers={['Date','Description','Amount']} rows={r.expenses.map(x=>[x.expense_date,x.description,npr(x.amount)])}/></section>
-  <Banner>For receipt corrections, contact the owner. Official invoices are issued separately.</Banner>
+  <Banner>Payment reversal initiation and expense filing continue in the existing finance desk until their React forms are validated. No statutory invoice generation is added.</Banner>
   </>}
  </Page>;
 }
@@ -82,13 +82,100 @@ function CashRegister({selected,days,today,me,manager,refresh}:{selected:string,
  </>}<Feedback {...action}/></section>;
 }
 
-type Summary={metrics:{stock?:{status:string,count:number}[],people?:{status:string,count:number}[],financePending?:number,reportedToday?:string},scope:string,asOf:string};
+type SaleRow={id:string,invoice_number:string,sale_price:string,salesperson:string|null,sale_date:string,created_at:string,vehicles?:{model:string,chassis_number:string}|null,customers?:{full_name:string}|null};
+type VehicleRow={id:string,model:string,status:string,branch_id:string};
+type InquiryRow={id:string,created_at:string,status:string,classification:string|null,follow_up_date:string|null,follow_up_done:number|boolean,customers?:{full_name:string}|null,vehicles?:{model:string}|null};
+type RcRow={id:string,rc_status:string};
+type ExpenseRow={id:string,amount:string,expense_date:string};
 export function Dashboard(){
- const {profile,user,isOwner}=useAuth(),res=useResource<Summary>('/api/v2/summary'),m=res.data?.metrics;
- return <Page title={'Welcome, '+(profile?.full_name||user?.full_name||'team')} subtitle="Your Alfa Green operational overview." actions={<button className="btn btn-outline" onClick={res.reload}>Refresh overview</button>}>
-  <State {...res} onRetry={res.reload}/>
-  {m&&<div className="stat-grid">{m.people&&<Metric title="Active employees" value={m.people.find(r=>r.status==='active')?.count||0}/ >}{m.stock&&<Metric title="Available vehicles" value={m.stock.find(r=>r.status==='available')?.count||0}/ >}{m.financePending!==undefined&&<Metric title="Pending finance approvals" value={m.financePending}/ >}{m.reportedToday!==undefined&&<Metric title="Reported collections today" value={npr(m.reportedToday)} note="Not necessarily verified"/>}</div>}
-  <section className="card"><h2>People and operations</h2><div className="quick-grid">{canOpen(profile,"people")&&<Link to="/employees">Employee directory <span>→</span></Link>}{(isOwner||profile?.role?.name==='Admin')&&<Link to="/employees?tab=access">Employee access <span>→</span></Link>}<Link to="/my-profile">My profile <span>→</span></Link>{canOpen(profile,"attendance")&&<Link to="/attendance">Attendance <span>→</span></Link>}<Link to="/work">Tasks & leave <span>→</span></Link>{canOpen(profile,"stock")&&<Link to="/stock">Vehicle stock <span>→</span></Link>}{canOpen(profile,"stock")&&<Link to="/inventory">Transfers <span>→</span></Link>}{canOpen(profile,"sales")&&<Link to="/sales">Sales <span>→</span></Link>}{canOpen(profile,"sales")&&<Link to="/payments">Payments <span>→</span></Link>}{canOpen(profile,"rc")&&<Link to="/rc">RC management <span>→</span></Link>}{canOpen(profile,"service")&&<Link to="/service">Service center <span>→</span></Link>}{canOpen(profile,"service")&&<Link to="/spare-parts">Spare parts <span>→</span></Link>}{canOpen(profile,"expenses")&&<Link to="/expenses">Expenses <span>→</span></Link>}{canOpen(profile,"accounting")&&<Link to="/accounting">Accounting <span>→</span></Link>}{canOpen(profile,"finance")&&<Link to="/finance">Finance &amp; collections <span>→</span></Link>}{isOwner&&<Link to="/dealers">Dealer statements <span>→</span></Link>}</div></section>
+ const {profile,user,isOwner,roleName,hasPermission}=useAuth();
+ const canSeeMoney=isOwner||roleName==='Admin'||hasPermission('finance')||hasPermission('accounting');
+ const salesQ=useQuery<SaleRow[]>({table:'sales',select:'*, vehicles(model, chassis_number), customers(full_name)',order:[{col:'created_at',asc:false}]});
+ const vehiclesQ=useQuery<VehicleRow[]>({table:'vehicles',select:'id,model,status,branch_id',order:[{col:'created_at',asc:false}]});
+ const inquiriesQ=useQuery<InquiryRow[]>({table:'inquiries',select:'*, customers(full_name), vehicles(model)',order:[{col:'created_at',asc:false}]});
+ const rcQ=useQuery<RcRow[]>({table:'rc_records',select:'id,rc_status',order:[{col:'created_at',asc:false}]});
+ const expensesQ=useQuery<ExpenseRow[]>({table:'expenses',select:'id,amount,expense_date',filters:[{col:'deleted_at',op:'is',val:null}],order:[{col:'expense_date',asc:false}]});
+ const summaryQ=useResource<{metrics:{stock?:{status:string,count:number}[],people?:{status:string,count:number}[],financePending?:number,reportedToday?:string},scope:string,asOf:string}>('/api/v2/summary');
+ const sales:SaleRow[]=(salesQ.data||[]) as SaleRow[];
+ const vehicles:VehicleRow[]=(vehiclesQ.data||[]) as VehicleRow[];
+ const inquiries:InquiryRow[]=(inquiriesQ.data||[]) as InquiryRow[];
+ const rcRecords:RcRow[]=(rcQ.data||[]) as RcRow[];
+ const expenses:ExpenseRow[]=(expensesQ.data||[]) as ExpenseRow[];
+ const m=summaryQ.data?.metrics;
+ const loading=salesQ.loading||vehiclesQ.loading||inquiriesQ.loading||rcQ.loading||expensesQ.loading||summaryQ.loading;
+ const error=salesQ.error||vehiclesQ.error||inquiriesQ.error||rcQ.error||expensesQ.error||summaryQ.error;
+ const today=nepalDate();
+ const isToday=(d:string)=>!!d&&d===today;
+ const isThisMonth=(d:string)=>!!d&&d.slice(0,7)===today.slice(0,7);
+ const todaySales=sales.filter(s=>isToday(s.sale_date));
+ const monthSales=sales.filter(s=>isThisMonth(s.sale_date));
+ const availableStock=vehicles.filter(v=>v.status==='available').length;
+ const pendingRc=rcRecords.filter(r=>r.rc_status==='pending').length;
+ const todayInquiries=inquiries.filter(i=>isToday(String(i.created_at||'').slice(0,10)));
+ const todayRevenue=todaySales.reduce((s,x)=>s+Number(x.sale_price||0),0);
+ const monthRevenue=monthSales.reduce((s,x)=>s+Number(x.sale_price||0),0);
+ const monthExpenses=expenses.filter(e=>isThisMonth(e.expense_date)).reduce((s,e)=>s+Number(e.amount||0),0);
+ const monthProfit=monthRevenue-monthExpenses;
+
+ // charts refs
+ const salesCanvas=useRef<HTMLCanvasElement|null>(null);
+ const stockCanvas=useRef<HTMLCanvasElement|null>(null);
+ const salesChartRef=useRef<any>(null);
+ const stockChartRef=useRef<any>(null);
+ useEffect(()=>{
+   if(!salesCanvas.current||!(window as any).Chart)return;
+   const days:string[]=[];
+   for(let i=29;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(d.toISOString().slice(0,10));}
+   const totals=days.map(d=>sales.filter(s=>s.sale_date===d).reduce((sum,s)=>sum+Number(s.sale_price||0),0));
+   if(salesChartRef.current)salesChartRef.current.destroy();
+   salesChartRef.current=new (window as any).Chart(salesCanvas.current,{type:'line',data:{labels:days.map(d=>new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric'})),datasets:[{label:'Revenue',data:totals,borderColor:'#44784f',backgroundColor:'rgba(68,120,79,0.12)',tension:0.35,fill:true,pointRadius:0,borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:6,font:{size:10}}},y:{grid:{color:'rgba(0,0,0,0.05)'},ticks:{font:{size:10},callback:(v:any)=>'NPR '+v}}}}});
+   return()=>{if(salesChartRef.current){salesChartRef.current.destroy();salesChartRef.current=null;}};
+ },[sales]);
+ useEffect(()=>{
+   if(!stockCanvas.current||!(window as any).Chart)return;
+   const statuses=['available','reserved','sold','returned'];
+   const counts=statuses.map(s=>vehicles.filter(v=>v.status===s).length);
+   if(stockChartRef.current)stockChartRef.current.destroy();
+   stockChartRef.current=new (window as any).Chart(stockCanvas.current,{type:'doughnut',data:{labels:statuses.map(s=>s[0].toUpperCase()+s.slice(1)),datasets:[{data:counts,backgroundColor:['#44784f','#c97b08','#2563b8','#c03a2b'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:11}}}},cutout:'68%'}});
+   return()=>{if(stockChartRef.current){stockChartRef.current.destroy();stockChartRef.current=null;}};
+ },[vehicles]);
+
+ const topModels=(Array.from(sales.reduce((m:Map<string,number>,s:SaleRow)=>{const model=s.vehicles?.model||'Unknown';m.set(model,(m.get(model)||0)+1);return m;},new Map<string,number>()).entries()) as [string,number][]).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const salesperson=(Array.from(sales.reduce((m:Map<string,number>,s:SaleRow)=>{const sp=s.salesperson||'Unassigned';m.set(sp,(m.get(sp)||0)+1);return m;},new Map<string,number>()).entries()) as [string,number][]).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const followups=inquiries.filter(i=>!i.follow_up_done&&i.follow_up_date&&i.follow_up_date>=today).sort((a,b)=>String(a.follow_up_date).localeCompare(String(b.follow_up_date))).slice(0,5);
+ const lowThreshold=3;
+ const lowStock=(Array.from(vehicles.filter(v=>v.status==='available').reduce((m:Map<string,number>,v:VehicleRow)=>{m.set(v.model,(m.get(v.model)||0)+1);return m;},new Map<string,number>()).entries()) as [string,number][]).filter(([,c])=>c<=lowThreshold).sort((a,b)=>a[1]-b[1]);
+ const recentEvents=[...sales.slice(0,6).map(s=>({ts:s.created_at,text:`Sale ${s.invoice_number} — ${s.vehicles?.model||''} to ${s.customers?.full_name||'customer'}`,badge:'badge-green',badgeText:canSeeMoney?npr(s.sale_price):'—'})),...inquiries.slice(0,6).map(i=>({ts:i.created_at,text:`Inquiry from ${i.customers?.full_name||'a customer'}`,badge:'badge-amber',badgeText:i.classification||''}))].sort((a,b)=>new Date(b.ts).getTime()-new Date(a.ts).getTime()).slice(0,8);
+
+ return <Page title={'Welcome, '+(profile?.full_name||user?.full_name||'team')} subtitle="Your Alfa Green operational overview." actions={<button className="btn btn-outline" onClick={()=>{salesQ.reload();vehiclesQ.reload();inquiriesQ.reload();rcQ.reload();expensesQ.reload();summaryQ.reload();}}>Refresh overview</button>}>
+  <State loading={loading} error={error} onRetry={()=>{salesQ.reload();vehiclesQ.reload();inquiriesQ.reload();rcQ.reload();expensesQ.reload();summaryQ.reload();}}/>
+  <div className="stat-grid">
+   <Metric title="Today's sales" value={canSeeMoney?npr(todayRevenue):'Hidden'} note={canSeeMoney?undefined:'Money details hidden for your role'}/>
+   <Metric title="Monthly sales (units)" value={monthSales.length}/>
+   <Metric title="Available stock" value={availableStock}/>
+   <Metric title="Pending RC" value={pendingRc}/>
+   <Metric title="Today's inquiries" value={todayInquiries.length}/>
+  </div>
+  {canSeeMoney&&<div className="stat-grid">
+   <Metric title="Monthly revenue" value={npr(monthRevenue)}/>
+   <Metric title="Monthly expenses" value={npr(monthExpenses)}/>
+   <Metric title="Estimated margin" value={npr(monthProfit)}/>
+   {m?.financePending!==undefined&&<Metric title="Pending finance approvals" value={m.financePending}/>}
+   {m?.reportedToday!==undefined&&<Metric title="Reported collections today" value={npr(m.reportedToday)} note="Not necessarily verified"/>}
+  </div>}
+  {m?.people&&<div className="stat-grid"><Metric title="Active employees" value={m.people.find(r=>r.status==='active')?.count||0}/>{m.stock&&<Metric title="Available vehicles (summary)" value={m.stock.find(r=>r.status==='available')?.count||0}/>}</div>}
+  <section className="card"><h2>People and operations</h2><div className="quick-grid">{canOpen(profile,'people')&&<Link to="/employees">Employee directory <span>→</span></Link>}{(isOwner||profile?.role?.name==='Admin')&&<Link to="/employees?tab=access">Employee access <span>→</span></Link>}<Link to="/my-profile">My profile <span>→</span></Link>{canOpen(profile,'attendance')&&<Link to="/attendance">Attendance <span>→</span></Link>}<Link to="/work">Tasks & leave <span>→</span></Link>{canOpen(profile,'stock')&&<Link to="/stock">Vehicle stock <span>→</span></Link>}{canOpen(profile,'stock')&&<Link to="/inventory">Transfers <span>→</span></Link>}{canOpen(profile,'sales')&&<Link to="/sales">Sales <span>→</span></Link>}{canOpen(profile,'sales')&&<Link to="/payments">Payments <span>→</span></Link>}{canOpen(profile,'rc')&&<Link to="/rc">RC management <span>→</span></Link>}{canOpen(profile,'service')&&<Link to="/spare-parts">Spare parts <span>→</span></Link>}{canOpen(profile,'expenses')&&<Link to="/expenses">Expenses <span>→</span></Link>}{canOpen(profile,'accounting')&&<Link to="/accounting">Accounting <span>→</span></Link>}{canOpen(profile,'finance')&&<Link to="/finance">Finance &amp; collections <span>→</span></Link>}{isOwner&&<Link to="/dealers">Dealer statements <span>→</span></Link>}{isOwner&&<Link to="/imports">Importer shipments <span>→</span></Link>}</div></section>
+  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16}}>
+   <section className="card" style={{marginBottom:0}}><div className="card-title">Sales — last 30 days</div><div style={{position:'relative',height:220}}><canvas ref={salesCanvas}/></div></section>
+   <section className="card" style={{marginBottom:0}}><div className="card-title">Stock by status</div><div style={{position:'relative',height:220}}><canvas ref={stockCanvas}/></div></section>
+  </div>
+  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:16,marginTop:16}}>
+   <section className="card" style={{marginBottom:0}}><div className="card-title">Top selling models</div>{topModels.length?topModels.map(([model,count])=><div className="permission-row" key={model}><div>{model}</div><span className="badge badge-green">{count} sold</span></div>):<p className="muted" style={{padding:'8px 0'}}>No sales yet.</p>}</section>
+   <section className="card" style={{marginBottom:0}}><div className="card-title">Salesperson ranking</div>{salesperson.length?salesperson.map(([sp,count],idx)=><div className="permission-row" key={sp}><div>#{idx+1} {sp}</div><span className="badge badge-blue">{count} units</span></div>):<p className="muted" style={{padding:'8px 0'}}>No sales yet.</p>}</section>
+   <section className="card" style={{marginBottom:0}}><div className="card-title">Upcoming follow-ups</div>{followups.length?followups.map(i=><div className="permission-row" key={i.id}><div>{i.customers?.full_name||'Unknown'}</div><span className="badge badge-amber">{i.follow_up_date}</span></div>):<p className="muted" style={{padding:'8px 0'}}>No upcoming follow-ups.</p>}</section>
+   <section className="card" style={{marginBottom:0}}><div className="card-title">Low stock</div>{lowStock.length?lowStock.map(([model,count])=><div className="permission-row" key={model}><div>{model}</div><span className="badge badge-red">{count} left</span></div>):<p className="muted" style={{padding:'8px 0'}}>All models are well stocked.</p>}</section>
+  </div>
+  <section className="card" style={{marginTop:16}}><div className="card-title">Recent activity</div>{recentEvents.length?recentEvents.map((e,idx)=><div className="permission-row" key={idx}><div><strong>{e.text}</strong><div className="text-muted">{e.ts}</div></div><span className={`badge ${e.badge}`}>{e.badgeText}</span></div>):<div className="empty-state"><div className="ei">Empty</div><p>No recent activity yet.</p></div>}</section>
   <Banner>This is the main Alfa Green ERP. The old V1 ERP is kept as a read-only reference backup at /legacy. Data is loaded from authorized server APIs, not demo values.</Banner>
  </Page>;
 }
