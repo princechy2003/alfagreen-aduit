@@ -39,6 +39,9 @@ jobs:
       - run: node --test server/workforce.test.js server/finance.test.js server/dealer-controls.test.js
       - run: npm install --prefix server --ignore-scripts
       - run: npm install --prefix scripts --no-save playwright@1.56.1
+      - run: npm ci --prefix client --ignore-scripts --no-audit --no-fund
+      - run: npm run build:v2 --prefix client
+      - run: node scripts/stage-v2.mjs
       - run: google-chrome --version
       - run: node scripts/operations-ci.cjs
       - name: Retain synthetic interface previews

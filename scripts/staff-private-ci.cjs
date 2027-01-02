@@ -48,7 +48,9 @@ async function check(){
   const issued=await ok('/api/v2/staff-provision',{employee},admin.token);
   const initial=await ok('/api/auth/login',{email:issued.alias,password:issued.password,client:'v2'});
   assert.equal(initial.profile.employee_id,employee);assert.equal(initial.profile.status,'active');
-  assert.equal((await call('/api/auth/login',{email:issued.alias,password:issued.password})).status,403);
+  const unflagged=await ok('/api/auth/login',{email:issued.alias,password:issued.password});
+  assert.equal(unflagged.landing,'/my-profile');assert.equal((await call('/api/v2/employees',undefined,unflagged.token)).data.rows.every(r=>r.id===employee),true);
+  assert.equal((await call('/api/v2/service',undefined,unflagged.token)).status,403);
   assert.equal((await call('/api/v2/staff-provision',{employee},admin.token)).status,409);
   const replacement=await ok('/api/v2/staff-provision',{employee,reset:true},admin.token);
   assert.notEqual(issued.password,replacement.password);
@@ -61,7 +63,7 @@ async function check(){
   assert.equal((await call('/api/v2/staff/me',undefined,next.token)).status,401);
   const staff=await ok('/api/auth/login',{email:issued.alias,password:newPassword,client:'v2'});
   assert.equal(staff.profile.role_id,'staff_self');assert.equal(staff.profile.employee_id,employee);assert.deepEqual(staff.profile.permissions,[]);
-  assert.equal((await call('/api/auth/login',{email:issued.alias,password:newPassword})).status,403);
+  const noClient=await ok('/api/auth/login',{email:issued.alias,password:newPassword});assert.equal(noClient.landing,'/my-profile');assert.equal((await call('/api/v2/staff/'+other,undefined,noClient.token)).status,404);
   const now=new Date(Date.now()+345*60000).toISOString().slice(0,10),month=now.slice(0,7);
   const past=new Date(Date.now()+345*60000-2*86400000).toISOString().slice(0,10);
   const punches=[{pin:'100',local:past+'T08:00:00',flag:0},{pin:'100',local:past+'T08:00:08',flag:0},{pin:'100',local:past+'T17:30:00',flag:1},{pin:'101',local:past+'T09:00:00',flag:0},{pin:'101',local:past+'T17:30:00',flag:1}];
@@ -133,6 +135,39 @@ async function check(){
   const head=await ok('/api/v2/employee-roles?employee='+employee,undefined,admin.token);
   await ok('/api/v2/employee-roles',{employee,roles:['sales_exec'],expected:head.accounts[0].roleIds},admin.token);
   assert.equal((await call('/api/v2/staff-provision',{employees:[employee],reset:true},admin.token)).status,409);
+  const launchStaff=await ok('/api/auth/login',{email:bulk.issued.find(x=>x.alias===legacyEmail).alias,password:bulk.issued.find(x=>x.alias===legacyEmail).password,client:'v2'});
+  // Launch workflows: discover device PIN across dates and create/link atomically.
+  await ok('/api/k40/sync',{serial:process.env.K40_SERIAL,events:[{pin:'129',local:past+'T08:00:00',flag:0}]},process.env.K40_TOKEN);
+  const discovery=await ok('/api/workforce',{action:'att_report',mode:'day',value:now},admin.token);
+  assert.equal(discovery.pinOptions.find(x=>x.pin==='129').observed,true);
+  const enroll={pin:'129',name:'Fixture New Employee',first:past};
+  assert.equal((await call('/api/v2/fingerprint-enroll',enroll,launchStaff.token)).status,403);
+  assert.equal((await call('/api/v2/fingerprint-enroll',{...enroll,pin:'130'},admin.token)).status,409);
+  const enrolled=await ok('/api/v2/fingerprint-enroll',enroll,admin.token);
+  assert.equal((await call('/api/v2/fingerprint-enroll',enroll,admin.token)).status,409);
+  assert.equal((await ok('/api/v2/employees/'+enrolled.id,undefined,admin.token)).mappings[0].pin,'129');
+  const part='fixture-service-part',service='/api/v2/service',create={action:'create',request:randomUUID(),branch:'branch_itahari',customer:'Fixture Service Customer',phone:'0000000000',machine:'Test EV model',number:'TEST-SERIAL',technician:employee,received:now,problem:'Repair test',labor:'100',warranty:false};
+  await query("INSERT INTO spare_parts(id,part_name,branch_id,unit_cost,selling_price) VALUES (?,?,'branch_itahari',20,50)",[part,'Fixture service part']);
+  const move={action:'stock_move',request:randomUUID(),part,type:'purchase',quantity:'5',unit_price:'20',note:'Fixture receipt'};
+  await ok(service,move,login.token);
+  assert.equal((await call(service,move,login.token)).status,409);
+  assert.equal((await call(service,create,launchStaff.token)).status,403);
+  const {id:job}=await ok(service,create,login.token);
+  const use={action:'stock_part',job,part,quantity:'2',request:randomUUID()};
+  await ok(service,use,login.token);
+  assert.equal((await call(service,use,login.token)).status,409);
+  assert.equal((await call(service,{...use,request:randomUUID(),quantity:'4'},login.token)).status,409);
+  await ok(service,{action:'outside_part',job,request:randomUUID(),name:'External bearing',supplier:'Fixture supplier',quantity:'1',purchase:'120',charge:'150'},login.token);
+  const detail=await ok('/api/v2/service-job?id='+job,undefined,login.token);
+  assert.equal(Number(detail.job.total_cost),350);assert.equal(Number(detail.outsideCost),120);
+  assert.equal(Number((await query('SELECT quantity_in_stock FROM spare_parts WHERE id=?',[part]))[0].quantity_in_stock),3);
+  assert.equal(detail.stock.length,1);assert.equal(detail.outside.length,1);
+  assert.equal((await call(service,{action:'update',job,status:'cancelled',labor:'100'},login.token)).status,409);
+  await ok(service,{action:'update',job,status:'completed',labor:'100'},login.token);
+  assert.equal((await call(service,{...use,request:randomUUID()},login.token)).status,409);
+  assert.equal((await call('/api/v2/service-job?id='+job,undefined,launchStaff.token)).status,403);
+  assert.equal((await ok(service+'?search=Fixture%20Service',undefined,login.token)).total,1);
+  console.log('Service and fingerprint enrollment: duplicate-safe stock movements, actual outside costs, job totals, access and terminal states verified.');
   console.log('Real MariaDB workflow verified: Admin direct employee account creation and reset, migration preserving original assigned password, immediate login and optional eight-character password change, K40 token and idempotent punches, duplicate handling and scoped reports, tasks/leave, salary isolation, concurrent payment cap, inactive staff denial and server-side logout.');
  }finally{server.close();}
 }

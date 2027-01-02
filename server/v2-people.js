@@ -106,6 +106,24 @@ async function preview(q,a,body){
   }
   return {rows:results,valid:results.filter(r=>r.valid).length,total:results.length,previewOnly:true};
 }
+// Create a new employee and link an observed device PIN in the same transaction.
+async function enrollFingerprint(q,a,b,env=process.env){
+ fail(scope(a).write);
+ const branch=env.K40_BRANCH,serial=env.K40_SERIAL;
+ fail(branch&&serial,'Attendance device has not been configured',409);
+ fail(typeof b.pin==='string'&&/^\d{1,12}$/.test(b.pin),'Select a valid PIN',400);
+ const today=new Date(Date.now()+345*60000).toISOString().slice(0,10);
+ fail(validDay(b.first)&&b.first<=today&&b.first>='2000-01-01','Select the correct effective date',400);
+ const [lock]=await q("SELECT id FROM branches WHERE id=? AND status='active' FOR UPDATE",[branch]);fail(lock,'Attendance branch is unavailable',409);
+ const [mapped]=await q('SELECT employee FROM k40_employee_map WHERE branch=? AND serial=? AND pin=?',[branch,serial,b.pin]);fail(!mapped,'PIN already linked; use the mapping history',409);
+ const [seen]=await q('SELECT pin FROM k40_event WHERE branch=? AND serial=? AND pin=? LIMIT 1',[branch,serial,b.pin]);fail(seen,'No punch received yet. Scan the device and refresh after synchronization.',409);
+ const code='ITH-K40-'+b.pin.padStart(4,'0');
+ const [duplicate]=await q('SELECT id FROM employees WHERE (employee_code=? OR (branch_id=? AND LOWER(full_name)=LOWER(?))) AND deleted_at IS NULL LIMIT 1',[code,branch,typeof b.name==='string'?b.name.trim():'']);
+ fail(!duplicate,'Employee already exists. Use Assign existing employee instead.',409);
+ const {id}=await change(q,a,null,{employee_code:code,full_name:b.name,branch_id:branch,status:'active'});
+ await q('INSERT INTO k40_employee_map (branch,serial,pin,employee,first_day,actor,changed) VALUES (?,?,?,?,?,?,?)',[branch,serial,b.pin,id,b.first,a.userId,new Date().toISOString()]);
+ return {id,pin:b.pin};
+}
 function mount(app,auth,active,pool){
   const route=(fn,write=false)=>async(req,res)=>{
     res.set('Cache-Control','no-store');let db;
@@ -117,10 +135,11 @@ function mount(app,auth,active,pool){
     }catch(e){if(db)await db.rollback().catch(()=>{});if(!e.httpStatus&&e.code!=='ER_DUP_ENTRY')console.error('V2 people',e.code);res.status(e.httpStatus||(e.code==='ER_DUP_ENTRY'?409:500)).json({error:e.httpStatus?e.message:e.code==='ER_DUP_ENTRY'?'Employee code already exists':'Employee service unavailable'});}
     finally{db?.release();}
   };
+  app.post('/api/v2/fingerprint-enroll',auth,active,route((q,a,r)=>enrollFingerprint(q,a,r.body),true));
   app.get('/api/v2/employees',auth,active,route((q,a,r)=>list(q,a,r.query)));
   app.get('/api/v2/employees/:id',auth,active,route((q,a,r)=>detail(q,a,r.params.id)));
   app.post('/api/v2/employees',auth,active,route((q,a,r)=>change(q,a,null,r.body),true));
   app.patch('/api/v2/employees/:id',auth,active,route((q,a,r)=>change(q,a,r.params.id,r.body),true));
   app.post('/api/v2/employee-import-preview',auth,active,route((q,a,r)=>preview(q,a,r.body)));
 }
-module.exports={mount,scope,list,detail,change,preview,validate};
+module.exports={mount,scope,list,detail,change,preview,validate,enrollFingerprint};

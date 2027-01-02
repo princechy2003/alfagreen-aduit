@@ -1,18 +1,23 @@
 export const NAV_GROUPS=[
  {label:'Overview',items:[{label:'Dashboard',path:'/',access:'head',mobile:1}]},
  {label:'People',items:[{label:'Employees',path:'/employees',access:'head',mobile:5},{label:'My staff profile',path:'/my-profile',access:'all',mobile:8},{label:'Attendance',path:'/attendance',access:'head',mobile:6},{label:'Work & leave',path:'/work',access:'all',mobile:7}]},
- {label:'Business operations',items:[
+ {label:'Vehicle sales',items:[
   {label:'Vehicle stock',path:'/stock',access:'stock',mobile:2},
   {label:'Sales',path:'/sales',access:'sales',mobile:3},
   {label:'Payments',path:'/payments',access:'sales'},
   {label:'RC management',path:'/rc',access:'rc'},
-  {label:'Spare parts',path:'/spare-parts',access:'service'},
+ ]},
+ {label:'Service and parts',items:[
+  {label:'Service center',path:'/service',access:'service',mobile:4},
+  {label:'Spare parts',path:'/spare-parts',access:'service',mobile:9}
+ ]},
+ {label:'Advanced operations',secondary:true,items:[
   {label:'Inventory & transfers',path:'/inventory',access:'stock'},
   {label:'Expenses',path:'/expenses',access:'expenses'},
   {label:'Accounting',path:'/accounting',access:'accounting'},
   {label:'Importer shipments',path:'/imports',access:'owner',mobile:9},
   {label:'Independent dealers',path:'/dealers',access:'owner',mobile:10},
-  {label:'Finance & collections',path:'/finance',access:'finance',mobile:4}
+  {label:'Finance & collections',path:'/finance',access:'finance',mobile:20}
  ]},
  {label:'Administration',items:[{label:'Account',path:'/profile',access:'all',mobile:11}]}
 ];
@@ -39,7 +44,7 @@ export function canOpen(profile,access){
  }
 }
 export function defaultPath(profile){
- for(const [access,path] of [['head','/'],['stock','/stock'],['sales','/sales'],['rc','/rc'],['accounting','/accounting'],['expenses','/expenses'],['finance','/finance'],['service','/spare-parts'],['owner','/dealers']]){
+ for(const [access,path] of [['head','/'],['stock','/stock'],['sales','/sales'],['rc','/rc'],['accounting','/accounting'],['expenses','/expenses'],['finance','/finance'],['service','/service'],['owner','/dealers']]){
   if(canOpen(profile,access))return path;
  }
  return '/my-profile';

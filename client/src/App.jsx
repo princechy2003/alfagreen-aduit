@@ -15,6 +15,7 @@ import {ImportsPage} from './features/Imports';
 import {VehicleStockPage} from './features/Stock';
 import {SalesPage,PaymentsPage} from './features/Sales';
 import {RcPage} from './features/Rc';
+import {ServiceCenterPage} from './features/ServiceCenter';
 import {SparePartsPage} from './features/SpareParts';
 import {ExpensesPage} from './features/Expenses';
 import {AccountingPage} from './features/Accounting';
@@ -32,6 +33,7 @@ export default function App(){
   <Route path="imports" element={<Guard access="owner"><ImportsPage/></Guard>}/>
   <Route path="stock" element={<Guard access="stock"><VehicleStockPage/></Guard>}/>
   <Route path="inventory" element={<Guard access="stock"><StockPage/></Guard>}/>
+  <Route path="service" element={<Guard access="service"><ServiceCenterPage/></Guard>}/>
   <Route path="spare-parts" element={<Guard access="service"><SparePartsPage/></Guard>}/>
   <Route path="sales" element={<Guard access="sales"><SalesPage/></Guard>}/>
   <Route path="payments" element={<Guard access="sales"><PaymentsPage/></Guard>}/>

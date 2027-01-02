@@ -740,6 +740,8 @@ async function handleQuery(req, res) {
     if (permErr) return res.status(permErr.status).json({ error: permErr.error });
 
     if (op !== 'select') {
+      if (['service_jobs','service_job_parts','spare_part_transactions'].includes(table)) throw new HttpError(403,'Use the current ERP Service Center or Spare Parts stock form');
+      if(table==='spare_parts'){const rows=op==='insert'?asArray(insert):op==='update'?[update]:[];if(op==='delete'||op==='upsert'||rows.some(r=>Object.keys(r||{}).some(k=>k.trim().toLowerCase()==='quantity_in_stock'||op==='update'&&k.trim().toLowerCase()==='branch_id')))throw new HttpError(403,'Use stock movements to change quantities');}
       if (['inventory_transfers','v_vehicle_movement','sales'].includes(table)) {
         throw new HttpError(403, 'Use the dedicated stock or sale workflow');
       }

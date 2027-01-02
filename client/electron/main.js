@@ -35,7 +35,7 @@ function start(){
   });
   wc.session.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   const go=route=>win.loadURL(origin+route).catch(()=>dialog.showErrorBox('Alfa Green','Unable to load the ERP. Check connectivity and use View → Reload.'));
-  const pages=[['Showroom','/'],['People & staff','/employees'],['Finance desk','/finance.html'],['Dealer sign in','/dealers.html']];
+  const pages=[['Showroom','/'],['People & staff','/employees'],['Vehicle stock','/stock'],['Sales','/sales'],['Registration (RC)','/rc'],['Service center','/service'],['Spare parts','/spare-parts']];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {label:'Alfa Green',submenu:[...pages.map(([label,route])=>({label,click:()=>go(route)})),{role:'quit'}]},
     {role:'editMenu'},{role:'viewMenu'},{role:'windowMenu'},
