@@ -14,3 +14,8 @@ createRoot(document.getElementById("root")).render(
     </BrowserRouter>
   </StrictMode>
 );
+
+// Installable online app. Never cache business records or authenticated pages.
+if(import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext){
+ navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
+}

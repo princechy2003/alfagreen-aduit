@@ -1,20 +1,6 @@
-const CACHE = "ag-showroom-ui-6";
-const PRECACHE = ["/legacy.html", "/manifest.webmanifest", "/icon.svg", "/css/style.css"];
-
-self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).catch(() => {}));
-  self.skipWaiting();
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))
-    )
-  );
-  self.clients.claim();
-});
-
+// Online-only ERP: no customer, staff, salary, or authenticated response cache.
+self.addEventListener("install",event=>event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("ag-showroom-")).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: "Alfa Green", body: event.data ? event.data.text() : "" }; }
@@ -43,35 +29,7 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-self.addEventListener("fetch", (event) => {
-  const request = event.request;
-  if (request.method !== "GET") return;
-
-  const url = new URL(request.url);
-
-  // Never cache API calls or uploads.
-  if (url.origin === self.location.origin &&
-      (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/"))) {
-    return;
-  }
-
-  // Navigations: try network, fall back to cached shell.
-  if (request.mode === "navigate") {
-    event.respondWith(fetch(request).catch(() => caches.match("/legacy.html")));
-    return;
-  }
-
-  // Other GETs: cache first, then network (store successful same-origin responses).
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response && response.status === 200 && url.origin === self.location.origin) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      }).catch(() => cached);
-    })
-  );
+self.addEventListener("fetch",event=>{
+ if(event.request.mode!=="navigate")return;
+ event.respondWith(fetch(event.request).catch(()=>new Response("<!doctype html><html><meta name=viewport content='width=device-width,initial-scale=1'><title>Alfa Green offline</title><body style='font:18px system-ui;padding:2rem'><h1>Alfa Green ERP is offline</h1><p>Connect to the internet, then reload. Records have not been saved offline.</p><a href='/'>Try again</a></body></html>",{status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}})));
 });

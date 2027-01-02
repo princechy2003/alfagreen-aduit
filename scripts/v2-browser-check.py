@@ -19,7 +19,7 @@ staffs=[employee.copy()]
 state = dict(role='Owner',provisioned=False,roles=['staff_self'])
 temp_code='abcdefghijklmnopqrstuvwx'
 totals=dict(days=1,complete=1,review=0,raw=2,repeats=0,net_minutes=510,net_days=1,late_minutes=0)
-att=dict(today='2026-12-31',manager=True,controls=True,heartbeat=dict(state='online',seen='2026-12-31T03:00:00Z'),rows=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',pin='2',date='2026-12-31',in_at='2026-12-31T08:00:00',out_at='2026-12-31T17:30:00',status='complete',net_minutes=510,late_minutes=0,repeats=0)],totals=totals,byEmployee=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',**totals)],byMonth=[dict(month='2026-12',**totals)],unmapped=[],mappings=[dict(pin='2',employee='demo-e1',first_day='2026-12-31')],employees=[employee],pinOptions=[],rules=[dict(first_day='2026-12-31',start_at='08:00',end_at='17:30',grace=75,break_minutes=60,repeat_seconds=60,weekdays='012345')])
+att=dict(today='2026-12-31',manager=True,controls=True,heartbeat=dict(state='online',seen='2026-12-31T03:00:00Z'),rows=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',pin='2',date='2026-12-31',in_at='2026-12-31T08:00:00',out_at='2026-12-31T17:30:00',status='complete',net_minutes=510,late_minutes=0,repeats=0)],totals=totals,byEmployee=[dict(employee='demo-e1',name='Example Employee',code='DEMO-001',**totals)],byMonth=[dict(month='2026-12',**totals)],unmapped=[],mappings=[dict(pin='2',employee='demo-e1',first_day='2026-12-31')],employees=[employee],pinOptions=[dict(pin='29',suggested=None,observed=True)],rules=[dict(first_day='2026-12-31',start_at='08:00',end_at='17:30',grace=75,break_minutes=60,repeat_seconds=60,weekdays='012345')])
 dealer=dict(id='dealer1',company='Example Dealer',location='Demo',email='dealer@example.invalid',active=1,ceiling='10000')
 def handler(route):
     req=route.request
@@ -68,6 +68,13 @@ def handler(route):
     elif p=='/api/v2/import-suppliers':data={'rows':[{'id':'sup1','company_name':'Example Supplier'}]}
     elif p=='/api/imports':data={'shipments':[]} if body['action']=='list' else {'total':'100','vehicles':[{'chassis':'DEMO-VIN-002','model':'Demo EV','landed':'100'}]}
     elif p=='/api/dealer-admin':data={'dealers':[dealer],'available':[],'units':[],'payments':[],'summary':[],'totals':{'wholesale':'0','retail':'0','due':'0','overdue':'0'},'today':'2026-12-31'}
+    elif p=='/api/v2/service':
+        job=dict(id='fixture-job',job_number='JOB-0001',customer='Fixture repair customer',phone='0000000',machine_model='Demo EV',vehicle_number_text='DEMO-VIN',technician='Example Employee',status='open',received_on='2026-12-31',branch_id=branch['id'],branch_name=branch['name'],problem_description='Repair',labor_cost='100',parts_cost='0',total_cost='100',warranty_covered=0,warranty_notes=None)
+        data={'id':'fixture-job','ok':True} if req.method=='POST' else dict(rows=[job],total=1,page=1,branches=[branch],employees=[employee])
+    elif p=='/api/v2/service-job':
+        job=dict(id='fixture-job',job_number='JOB-0001',customer='Fixture repair customer',phone='0000000',machine_model='Demo EV',vehicle_number_text='DEMO-VIN',technician='Example Employee',status='open',received_on='2026-12-31',branch_id=branch['id'],branch_name=branch['name'],problem_description='Repair',labor_cost='100',parts_cost='0',total_cost='100',warranty_covered=0,warranty_notes=None)
+        data=dict(job=job,stock=[],outside=[],outsideCost='0',available=[dict(id='fixture-part',part_name='Fixture cable',quantity_in_stock=3,selling_price='50')])
+    elif p=='/api/v2/fingerprint-enroll':data={'id':'fixture-enrolled','pin':'29'}
     elif p=='/api/v2/collectable':data={'rows':[]}
     elif p=='/api/finance':data={'branches':[branch],'today':'2026-12-31'} if body['action']=='branches' else {'today':'2026-12-31','me':'demo-owner','owner':True,'manager':True,'sales':[],'dues':[],'receipts':[],'expenses':[],'days':[],'requests':[]}
     else:return route.fulfill(status=404,json={'error':'Unexpected fixture call '+p})
@@ -111,8 +118,27 @@ with sync_playwright() as pw:
     page.get_by_role('tab',name='Employment').click()
     expect(page.get_by_text('Updated role',exact=True)).to_be_visible()
     for link,heading in [('Work & leave','Tasks and submitted work'),('Importer shipments','New shipment'),('Inventory & transfers','Vehicles'),('Independent dealers','Dealer directory'),('Finance & collections','Internal receipts')]:
+        if not page.get_by_role('link',name=link,exact=True).is_visible(): page.get_by_text('Advanced operations',exact=True).click()
         page.get_by_role('link',name=link,exact=True).click()
         expect(page.get_by_role('heading',name=heading,exact=True)).to_be_visible()
+    page.goto(origin+'/service')
+    expect(page.get_by_role('heading',name='Service center',exact=True)).to_be_visible()
+    page.get_by_role('button',name='Open job').click()
+    expect(page.get_by_role('heading',name='JOB-0001')).to_be_visible()
+    page.get_by_label('Stock part',exact=True).select_option('fixture-part')
+    page.get_by_label('Quantity',exact=True).fill('1')
+    page.get_by_role('button',name='Use part',exact=True).click()
+    expect(page.get_by_text('Saved successfully',exact=True)).to_be_visible()
+    assert any(p=='/api/v2/service' and b.get('action')=='stock_part' for p,b in capture)
+    page.get_by_text('Record a part bought outside',exact=True).click()
+    page.get_by_label('Part name',exact=True).fill('Outside bearing')
+    page.get_by_label('Supplier / shop',exact=True).fill('Fixture shop')
+    page.get_by_label('Quantity',exact=True).last.fill('1')
+    page.get_by_label('Total actual purchase amount (NPR)',exact=True).fill('120')
+    page.get_by_label('Total customer charge (NPR)',exact=True).fill('150')
+    page.get_by_role('button',name='Record outside purchase').click()
+    expect(page.get_by_text('Saved successfully',exact=True)).to_be_visible()
+    assert any(p=='/api/v2/service' and b.get('action')=='outside_part' and b.get('purchase')=='120' for p,b in capture)
     page.goto(origin+'/employees/demo-e1')
     expect(page.get_by_role('heading',name='Example Employee')).to_be_visible()
     page.set_viewport_size({'width':390,'height':844})

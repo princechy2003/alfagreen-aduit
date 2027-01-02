@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { LEGACY_APP_URL, NAV_GROUPS, canOpen } from "../navigation.js";
 
@@ -15,6 +15,7 @@ function initials(name = "") {
 
 export default function AppLayout() {
   const { user, profile, roleName, hasPermission, logout } = useAuth();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -86,6 +87,7 @@ export default function AppLayout() {
         <nav className="sidebar-nav" aria-label="Main navigation">
           {visibleGroups.map((group) => (
             <div className="nav-group" key={group.label}>
+              {group.secondary ? <details open={group.items.some(item=>location.pathname===item.path)||undefined}><summary className="nav-label">{group.label}</summary>{group.items.map(item=><NavLink key={item.path} to={item.path} className={({isActive})=>"nav-link "+(isActive?"active":"")} onClick={()=>setMenuOpen(false)}>{item.label}</NavLink>)}</details> : <>
               <p className="nav-label">{group.label}</p>
               {group.items.map((item) => (
                 <NavLink
@@ -97,7 +99,7 @@ export default function AppLayout() {
                 >
                   {item.label}
                 </NavLink>
-              ))}
+              ))}</>}
             </div>
           ))}
         </nav>

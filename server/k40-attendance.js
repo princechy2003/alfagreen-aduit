@@ -95,7 +95,8 @@ async function handle(q,a,b,env,now){
   return {employee:e.id,name:e.full_name,code:e.employee_code,pin:g.pin,date:g.date,...summarize(g.events,r,e.status==='active')};
  });
  const byEmployee=employees.filter(e=>rows.some(r=>r.employee===e.id)).map(e=>({employee:e.id,name:e.full_name,code:e.employee_code,...totals(rows.filter(r=>r.employee===e.id))}));
- const pinOptions=manager?[...new Set([...raw.map(e=>e.pin),...employees.filter(e=>/^ITH-K40-\d+$/.test(e.employee_code||'')).map(e=>String(Number(e.employee_code.slice(8))))])].filter(pin=>!mappings.some(m=>m.pin===pin)).map(pin=>({pin,suggested:employees.find(e=>e.employee_code==='ITH-K40-'+pin.padStart(4,'0'))?.id||null})):undefined;
+ const observed=controls?await q('SELECT DISTINCT pin FROM k40_event WHERE branch=? AND serial=?',keys):[];
+ const pinOptions=controls?[...new Set([...observed.map(e=>e.pin),...employees.filter(e=>/^ITH-K40-\d+$/.test(e.employee_code||'')).map(e=>String(Number(e.employee_code.slice(8))))])].filter(pin=>!mappings.some(m=>m.pin===pin)).map(pin=>({pin,observed:observed.some(e=>e.pin===pin),suggested:employees.find(e=>e.employee_code==='ITH-K40-'+pin.padStart(4,'0'))?.id||null})):undefined;
  const byMonth=[...new Set(rows.map(r=>r.date.slice(0,7)))].map(month=>({month,...totals(rows.filter(r=>r.date.startsWith(month)))}));
  const rawPreview=manager?raw.slice(-100).reverse().map(e=>({...e,mapped:ownMappings.some(m=>m.pin===e.pin&&m.first_day<=e.local_at.slice(0,10))})):undefined;
  return {from,to,today,controls,manager,rows,byEmployee,byMonth,rawPreview,totals:totals(rows),unmapped:manager?[...unmapped].map(([pin,count])=>({pin,count})):undefined,employees:controls?employees:undefined,mappings:controls?mappings:undefined,pinOptions:controls?pinOptions:undefined,rules:controls?rules:undefined,heartbeat:manager?{seen:sync?.seen||null,age_seconds:elapsed,state:elapsed===null?'never':elapsed<=720?'online':'stale'}:undefined};
