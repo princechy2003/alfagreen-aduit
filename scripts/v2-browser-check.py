@@ -150,11 +150,16 @@ with sync_playwright() as pw:
     expect(page.get_by_role('heading',name='Example Employee')).to_be_visible()
     page.set_viewport_size({'width':390,'height':844})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Horizontal page overflow'
-    page.get_by_role('button',name='Open menu').click()
-    page.get_by_role('link',name='Employees',exact=True).click()
+    page.get_by_role('button',name='More',exact=True).click()
+    page.get_by_role('dialog',name='More pages').get_by_role('link',name='Employees',exact=True).click()
     expect(page.get_by_role('heading',name='Employees',exact=True)).to_be_visible()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Mobile directory overflow'
     page.screenshot(path=str(root.parent.parent/'v2-mobile-check.png'))
+    page.goto(origin+'/service')
+    expect(page.get_by_role('heading',name='Service center',exact=True)).to_be_visible()
+    page.get_by_role('button',name='Open job').click()
+    expect(page.get_by_role('heading',name='JOB-0001')).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'), 'Mobile service job overflow'
     page.set_viewport_size({'width':1440,'height':920})
     page.screenshot(path=str(root.parent.parent/'v2-desktop-check.png'))
     # Admin uses the same restricted onboarding component, including one-row issuance.
